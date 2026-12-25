@@ -120,7 +120,7 @@ psql -h 127.0.0.1 -p 5432 -U postgres -d noscore -f sql/update_item_prices_shops
 會在遊戲內加入 8 間測試商店（ShopId `201`–`208`）並調整相關物品價格。
 
 ### 2. 服務端倍率與 Act4 船期範例
-將 `config/world.yml.example` 複製為 NosCore 的 `configuration/world.yml`（預設保留 `XpRate: 5`、`JobXpRate: 5`、`HeroXpRate: 5`、`DropRate: 3`、`FairyXpRate: 5`、`GoldRate: 1` 與 `Act4Ship` 週期調整），並透過環境變數填入實際設定：
+將 `config/world.yml.example` 複製為 NosCore 的 `configuration/world.yml`（預設保留 `XpRate: 5`、`JobXpRate: 5`、`HeroXpRate: 5`、`DropRate: 3`、`FairyXpRate: 5`、`GoldRate: 5` 與 `Act4Ship` 週期調整），並透過環境變數填入實際設定：
 - `MASTER_PASSWORD`
 - `DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`
 - `HOST`（並視需要修改 `DisplayHost`）

@@ -56,7 +56,7 @@ JobXpRate: 5
 HeroXpRate: 5
 DropRate: 3
 FairyXpRate: 5
-GoldRate: 1
+GoldRate: 5
 AllClassAvailableOnCreate: false
 # Each channel runs its own events. An event starts at the listed times of day (At), or every
 # Every from midnight shifted by Offset, or Gap after its previous run ended; its countdown runs
