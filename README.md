@@ -1,6 +1,6 @@
 # noscore-zh-patch
 
-NosCore 繁體中文（CP950）編解碼、客戶端繁中處理腳本、單人/便利性魔改補丁、自訂商店 SQL、GM 指令與物品速查表，以及純唯讀本地 Web GM 查表工具。
+NosCore 繁體中文（CP950）編解碼、客戶端繁中處理腳本、單人/便利性調整補丁、自訂商店 SQL、GM 指令與物品速查表，以及純唯讀本地 Web GM 查表工具。
 
 > **免責與說明**：基於上游 NosCore commit `76d450b`。本倉庫**不散發**任何遊戲客戶端本體、`.NOS` 封包、原版文本包、真實密碼、連線位址、內網 IP、帳號資料或完整資料庫匯出。所有資源檔需由使用者自行準備。
 
@@ -109,7 +109,7 @@ python3 tools/patch_client_zh.py \
 
 ---
 
-## 三、可選單機魔改與維運工具
+## 三、可選單機體驗優化與維運工具
 
 ### 1. 自訂測試商店 SQL（選用）
 確認備份後按順序執行：
@@ -142,3 +142,7 @@ export NOSCORE_CMD_DIR="/path/to/NosCore/src/NosCore.Data/CommandPackets"
 ### 4. 速查文檔
 - `docs/gm_commands.md`：47 條真實已註冊 GM 指令完整語法與範例
 - `docs/items_zh.md`：物品 `VNum` 繁體中文對照表
+
+---
+
+本倉庫內容僅供個人本地測試與學習交流使用。
