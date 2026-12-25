@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NosCore GM 查表與指令生成工具（純唯讀）</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --border: #dfe3e8;
+    --border-strong: #c8ced6;
+    --text: #111418;
+    --muted: #5c6470;
+    --accent: #181c22;
+    --accent-hover: #2d333d;
+    --badge-bg: #eef0f3;
+    --warn-bg: #fff8e6;
+    --warn-border: #e6cf8b;
+    --warn-text: #5c4608;
+    --ok-bg: #edf7f1;
+    --ok-text: #165b33;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  a { color: inherit; }
+  code, .mono { font-family: var(--mono); }
+
+  /* Header */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand h1 {
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .ro-pill {
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--badge-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-family: var(--mono);
+  }
+  .meta-line {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .tabs {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 16px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 14px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .tab-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    margin-left: 5px;
+  }
+
+  /* Layout */
+  .container {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 14px 16px 28px;
+  }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 1024px) {
+    .split { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+  .card-hd {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #fafbfc;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin: 0;
+  }
+  .card-bd { padding: 12px; }
+  .sticky-panel { position: sticky; top: 60px; }
+
+  /* Controls */
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: #fafbfc;
+  }
+  input[type="text"], input[type="number"], select {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--sans);
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus {
+    outline: 1px solid var(--accent);
+    border-color: var(--accent);
+  }
+  .search-input { flex: 1 1 220px; min-width: 180px; }
+
+  .pill-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .pill {
+    font-size: 12px;
+    padding: 2px 9px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pill:hover { color: var(--text); border-color: var(--border-strong); }
+  .pill.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  .btn {
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    font-family: var(--sans);
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-sm { height: 24px; padding: 0 8px; font-size: 11px; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; max-height: 68vh; overflow-y: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    padding: 6px 9px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: middle;
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: #f4f5f7;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 11.5px;
+    border-bottom: 1px solid var(--border-strong);
+    z-index: 2;
+    white-space: nowrap;
+  }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f4f6f9; }
+  tbody tr.selected { background: #e9edf3; }
+  .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--badge-bg);
+    border: 1px solid var(--border);
+    color: #343a40;
+    white-space: nowrap;
+  }
+  .badge-mod { background: #f0f4ff; border-color: #c9d7f5; color: #1d3c78; }
+  .badge-gm { background: #eef0f3; border-color: #d3d7de; color: #181c22; }
+  .table-ft {
+    padding: 7px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fafbfc;
+  }
+
+  /* Generator form */
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 3px;
+    font-weight: 600;
+  }
+  .field input, .field select { width: 100%; }
+  .cmd-box {
+    background: #f4f5f7;
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    word-break: break-all;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+  .cmd-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .sub-cmd {
+    border-top: 1px dashed var(--border-strong);
+    padding-top: 9px;
+    margin-top: 9px;
+  }
+  .sub-cmd-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .sub-cmd-row code {
+    flex: 1;
+    background: #f7f8fa;
+    border: 1px solid var(--border);
+    padding: 4px 7px;
+    border-radius: 3px;
+    font-size: 11.5px;
+    word-break: break-all;
+  }
+  .note {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    padding: 7px 10px;
+    border-radius: 3px;
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .info-kv {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 10px;
+    font-size: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .info-kv dt { color: var(--muted); }
+  .info-kv dd { margin: 0; font-weight: 600; }
+
+  /* Quick commands */
+  .quick-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .qcard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .qcard-hd {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .qcard-title { font-weight: 700; font-size: 12.5px; }
+  .qcard-desc { font-size: 11.5px; color: var(--muted); }
+  .qcard-inputs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .qcard-inputs input, .qcard-inputs select { height: 26px; font-size: 12px; flex: 1; min-width: 70px; }
+  .qcard-foot { display: flex; gap: 6px; align-items: center; }
+  .qcard-foot code {
+    flex: 1;
+    background: #f4f5f7;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 3px 6px;
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Local storage panel */
+  .saved-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  @media (max-width: 900px) {
+    .saved-grid { grid-template-columns: 1fr; }
+  }
+  .saved-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 210px;
+    overflow-y: auto;
+  }
+  .saved-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .saved-item:last-child { border-bottom: none; }
+  .saved-item code {
+    font-size: 11.5px;
+    font-weight: 600;
+    background: #f4f5f7;
+    padding: 1px 5px;
+    border-radius: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 58%;
+  }
+  .saved-label {
+    flex: 1;
+    color: var(--muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    background: var(--accent);
+    color: #fff;
+    padding: 8px 13px;
+    border-radius: 3px;
+    font-size: 12px;
+    font-family: var(--mono);
+    z-index: 99;
+    display: none;
+    max-width: 85vw;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>NosCore GM 查表與指令工具</h1>
+      <span class="ro-pill">READ-ONLY</span>
+    </div>
+    <div class="meta-line" id="metaLine">載入中...</div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="items">物品搜索 <span class="tab-count" id="cnt-items"></span></button>
+    <button class="tab-btn" data-tab="maps">地圖傳送 <span class="tab-count" id="cnt-maps"></span></button>
+    <button class="tab-btn" data-tab="monsters">怪物查詢 <span class="tab-count" id="cnt-monsters"></span></button>
+    <button class="tab-btn" data-tab="commands">常用指令速查 <span class="tab-count" id="cnt-commands"></span></button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: ITEMS -->
+    <section class="pane active" id="pane-items">
+      <div class="split">
+        <div class="card">
+          <div class="toolbar">
+            <input type="text" id="itemQ" class="search-input" placeholder="搜尋 VNum / 繁體中文名 / 英文名（支援空格多關鍵字，如 戰士 卡片）">
+            <select id="itemTypeSel">
+              <option value="">全部類型 (ItemType)</option>
+            </select>
+            <button class="btn" id="itemResetBtn">清除</button>
+          </div>
+          <div class="pill-row" id="itemPills">
+            <button class="pill active" data-type="">全部</button>
+            <button class="pill" data-type="4">SP卡片</button>
+            <button class="pill" data-type="0">武器</button>
+            <button class="pill" data-type="1">防具</button>
+            <button class="pill" data-type="15">藥水</button>
+            <button class="pill" data-type="5">禮盒</button>
+            <button class="pill" data-type="2">時裝</button>
+            <button class="pill" data-type="14">特殊道具</button>
+            <button class="pill" data-type="11">強化材料</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:68px;text-align:right">VNum</th>
+                  <th>繁體中文名</th>
+                  <th>英文名</th>
+                  <th style="width:92px">類型</th>
+                  <th style="width:64px">等級</th>
+                  <th style="width:60px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="itemTbody"></tbody>
+            </table>
+          </div>
+          <div class="table-ft">
+            <span id="itemStatus">-</span>
+            <div>
+              <button class="btn btn-sm" id="itemPrevBtn">上一頁</button>
+              <button class="btn btn-sm" id="itemNextBtn">下一頁</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="card sticky-panel">
+          <div class="card-hd">
+            <h2 class="card-title">$CreateItem 指令產生器</h2>
+            <span class="badge" id="itemModeBadge">未選擇</span>
+          </div>
+          <div class="card-bd">
+            <dl class="info-kv" id="itemDetailKv">
+              <dt>物品</dt><dd class="muted">請從左側點擊任一物品</dd>
+            </dl>
+            <div class="note" id="itemModeNote" style="display:none"></div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="ciAmount">數量 (Amount, 1–999)</label>
+                <input type="number" id="ciAmount" min="1" max="999" value="1">
+              </div>
+              <div class="field">
+                <label for="ciRare">稀有度 (Rare, -2–8)</label>
+                <input type="number" id="ciRare" min="-2" max="8" value="0">
+              </div>
+              <div class="field">
+                <label for="ciUpgrade">強化 (Upgrade, 0–15)</label>
+                <input type="number" id="ciUpgrade" min="0" max="15" value="0">
+              </div>
+              <div class="field">
+                <label for="ciDesign">外觀/顏色 (Design, 0–255)</label>
+                <input type="number" id="ciDesign" min="0" max="255" value="0">
+              </div>
+            </div>
+            <div class="cmd-box" id="ciPreview">$CreateItem 1011 99</div>
+            <div class="cmd-actions">
+              <button class="btn btn-primary" id="ciCopyBtn">一鍵複製 $CreateItem</button>
+              <button class="btn" id="ciFavBtn">收藏</button>
+            </div>
+
+            <div class="sub-cmd">
+              <div class="field">
+                <label for="giftChar">目標角色名（選填，留空寄給自己）</label>
+                <input type="text" id="giftChar" placeholder="例：墨漪">
+              </div>
+              <div class="sub-cmd-row">
+                <code id="giftPreview">$Gift 1011 1 0 0</code>
+                <button class="btn btn-sm" id="giftCopyBtn">複製</button>
+              </div>
+              <div class="sub-cmd-row">
+                <code id="dropPreview">$Drop 1011</code>
+                <button class="btn btn-sm" id="dropCopyBtn">複製</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: MAPS -->
+    <section class="pane" id="pane-maps">
+      <div class="split">
+        <div class="card">
+          <div class="toolbar">
+            <input type="text" id="mapQ" class="search-input" placeholder="搜尋 MapId / 繁體中文名 / 英文名">
+            <button class="btn" id="mapResetBtn">清除</button>
+          </div>
+          <div class="pill-row" id="mapQuickPills">
+            <button class="pill" data-map="1">1 依蘭特村莊</button>
+            <button class="pill" data-map="20">20 西克雷姆</button>
+            <button class="pill" data-map="145">145 布洛西德廣場</button>
+            <button class="pill" data-map="146">146 布洛西德市場</button>
+            <button class="pill" data-map="170">170 莫爾塔茲港口</button>
+            <button class="pill" data-map="189">189 沙漠飛鷹城</button>
+            <button class="pill" data-map="228">228 希魯安</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:68px;text-align:right">MapId</th>
+                  <th>繁體中文名</th>
+                  <th>英文名</th>
+                  <th style="width:96px">安全座標</th>
+                  <th style="width:82px">尺寸</th>
+                  <th style="width:60px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="mapTbody"></tbody>
+            </table>
+          </div>
+          <div class="table-ft">
+            <span id="mapStatus">-</span>
+            <div>
+              <button class="btn btn-sm" id="mapPrevBtn">上一頁</button>
+              <button class="btn btn-sm" id="mapNextBtn">下一頁</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="card sticky-panel">
+          <div class="card-hd">
+            <h2 class="card-title">$Teleport 傳送指令產生器</h2>
+            <span class="badge" id="mapSrcBadge">preset</span>
+          </div>
+          <div class="card-bd">
+            <dl class="info-kv" id="mapDetailKv">
+              <dt>地圖</dt><dd>1 依蘭特村莊 (NosVille)</dd>
+            </dl>
+            <div class="field-grid">
+              <div class="field">
+                <label for="tpMapId">MapId</label>
+                <input type="number" id="tpMapId" value="1">
+              </div>
+              <div class="field">
+                <label for="tpPlayer">或傳至在線角色名</label>
+                <input type="text" id="tpPlayer" placeholder="填寫則優先使用角色名">
+              </div>
+              <div class="field">
+                <label for="tpX">X 座標（可留空）</label>
+                <input type="number" id="tpX" value="80">
+              </div>
+              <div class="field">
+                <label for="tpY">Y 座標（可留空）</label>
+                <input type="number" id="tpY" value="116">
+              </div>
+            </div>
+            <div class="cmd-actions">
+              <button class="btn btn-sm" id="tpUseSafeBtn">填回安全座標</button>
+              <button class="btn btn-sm" id="tpClearXYBtn">省略 X/Y</button>
+            </div>
+            <div class="cmd-box" id="tpPreview">$Teleport 1 80 116</div>
+            <div class="cmd-actions">
+              <button class="btn btn-primary" id="tpCopyBtn">一鍵複製 $Teleport</button>
+              <button class="btn" id="tpFavBtn">收藏</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 3: MONSTERS -->
+    <section class="pane" id="pane-monsters">
+      <div class="split">
+        <div class="card">
+          <div class="toolbar">
+            <input type="text" id="mobQ" class="search-input" placeholder="搜尋 NpcMonsterVNum / 繁體中文名 / 英文名">
+            <button class="btn" id="mobResetBtn">清除</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:68px;text-align:right">VNum</th>
+                  <th>繁體中文名</th>
+                  <th>英文名</th>
+                  <th style="width:54px;text-align:right">等級</th>
+                  <th style="width:128px;text-align:right">HP / MP</th>
+                  <th style="width:60px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="mobTbody"></tbody>
+            </table>
+          </div>
+          <div class="table-ft">
+            <span id="mobStatus">-</span>
+            <div>
+              <button class="btn btn-sm" id="mobPrevBtn">上一頁</button>
+              <button class="btn btn-sm" id="mobNextBtn">下一頁</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="card sticky-panel">
+          <div class="card-hd">
+            <h2 class="card-title">怪物召喚 / 寵物指令產生器</h2>
+            <span class="badge">$SpawnMonster / $Mate</span>
+          </div>
+          <div class="card-bd">
+            <dl class="info-kv" id="mobDetailKv">
+              <dt>目標</dt><dd class="muted">請從左側點擊任一怪物/NPC</dd>
+            </dl>
+            <div class="field-grid">
+              <div class="field">
+                <label for="mobVnum">VNum</label>
+                <input type="number" id="mobVnum" min="1" value="1">
+              </div>
+              <div class="field">
+                <label for="mobCount">召喚數量 (1–20)</label>
+                <input type="number" id="mobCount" min="1" max="20" value="1">
+              </div>
+              <div class="field">
+                <label for="mateLevel">$Mate 等級（選填）</label>
+                <input type="number" id="mateLevel" min="1" max="99" placeholder="例：80">
+              </div>
+            </div>
+            <div class="cmd-box" id="mobPreview">$SpawnMonster 1 1</div>
+            <div class="cmd-actions">
+              <button class="btn btn-primary" id="mobCopyBtn">複製 $SpawnMonster</button>
+              <button class="btn" id="mobFavBtn">收藏</button>
+            </div>
+            <div class="sub-cmd">
+              <div class="sub-cmd-row">
+                <code id="matePetPreview">$Mate 1 Pet</code>
+                <button class="btn btn-sm" id="matePetCopyBtn">複製</button>
+              </div>
+              <div class="sub-cmd-row">
+                <code id="matePartnerPreview">$Mate 1 Partner</code>
+                <button class="btn btn-sm" id="matePartnerCopyBtn">複製</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMMANDS -->
+    <section class="pane" id="pane-commands">
+      <div class="note">
+        <strong>源碼核對說明：</strong>以下所有指令皆自動掃描自 <code>NosCore.Data/CommandPackets/</code>，共 <strong>47</strong> 條真實可用指令。當前 NosCore <code>master</code> 源碼中<strong>沒有</strong> <code>$ClearInventory</code>、<code>$Skill</code>、<code>$SpawnNpc</code>、<code>$TimeSpace</code> 指令，請勿誤用。
+      </div>
+
+      <div class="quick-grid" id="quickGrid"></div>
+
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" id="cmdQ" class="search-input" placeholder="篩選全部 47 條指令（名稱、別名、說明、語法）">
+          <select id="cmdCatSel">
+            <option value="">全部分類</option>
+          </select>
+        </div>
+        <div class="table-wrap" style="max-height:55vh">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:155px">指令 / 別名</th>
+                <th style="width:92px">權限</th>
+                <th style="width:96px">分類</th>
+                <th>準確語法</th>
+                <th>說明</th>
+                <th style="width:160px">範例（點擊複製）</th>
+              </tr>
+            </thead>
+            <tbody id="cmdTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PERSISTENT LOCALSTORAGE FAVORITES & RECENT -->
+    <section class="saved-grid">
+      <div class="card">
+        <div class="card-hd">
+          <h3 class="card-title">本地收藏（localStorage）</h3>
+          <button class="btn btn-sm" id="clearFavBtn">清空</button>
+        </div>
+        <div class="card-bd" style="padding:8px 10px;border-bottom:1px solid var(--border);display:flex;gap:6px">
+          <input type="text" id="customFavCmd" placeholder="自訂指令，如 $Speed 25" style="flex:1;height:26px;font-size:12px">
+          <input type="text" id="customFavLabel" placeholder="備註（選填）" style="width:120px;height:26px;font-size:12px">
+          <button class="btn btn-sm btn-primary" id="addFavBtn">加入</button>
+        </div>
+        <ul class="saved-list" id="favList"></ul>
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <h3 class="card-title">最近複製（最多 30 條）</h3>
+          <button class="btn btn-sm" id="clearRecentBtn">清空</button>
+        </div>
+        <ul class="saved-list" id="recentList"></ul>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const LS_RECENT = "noscore_gm_recent_v1";
+  const LS_FAVS = "noscore_gm_favs_v1";
+  const PAGE_SIZE = 80;
+
+  let meta = null;
+  let itemOffset = 0, itemTotal = 0, selectedItem = null;
+  let mapOffset = 0, mapTotal = 0, selectedMap = { map_id: 1, name_zh: "依蘭特村莊", name_en: "NosVille", safe_x: 80, safe_y: 116, coord_source: "preset", width: 160, height: 180 };
+  let mobOffset = 0, mobTotal = 0, selectedMob = null;
+  let allCommands = [];
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.display = "none"; }, 2000);
+  }
+
+  function loadLS(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "[]"); }
+    catch { return []; }
+  }
+  function saveLS(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+  }
+
+  function addRecent(cmd, label) {
+    if (!cmd) return;
+    let list = loadLS(LS_RECENT).filter((x) => x.cmd !== cmd);
+    list.unshift({ cmd, label: label || "", ts: Date.now() });
+    if (list.length > 30) list = list.slice(0, 30);
+    saveLS(LS_RECENT, list);
+    renderSaved();
+  }
+
+  function addFav(cmd, label) {
+    if (!cmd) return;
+    let list = loadLS(LS_FAVS).filter((x) => x.cmd !== cmd);
+    list.unshift({ cmd, label: label || "" });
+    saveLS(LS_FAVS, list);
+    renderSaved();
+    showToast("已收藏: " + cmd);
+  }
+
+  function renderSaved() {
+    const favs = loadLS(LS_FAVS);
+    const recent = loadLS(LS_RECENT);
+
+    const favUl = $("favList");
+    favUl.innerHTML = favs.length ? favs.map((f, i) => `
+      <li class="saved-item">
+        <code>${esc(f.cmd)}</code>
+        <span class="saved-label" title="${esc(f.label)}">${esc(f.label)}</span>
+        <button class="btn btn-sm" data-copy="${esc(f.cmd)}" data-label="${esc(f.label)}">複製</button>
+        <button class="btn btn-sm" data-delfav="${i}">刪</button>
+      </li>`).join("") : `<li class="saved-item muted">尚無收藏</li>`;
+
+    const recUl = $("recentList");
+    recUl.innerHTML = recent.length ? recent.map((r) => `
+      <li class="saved-item">
+        <code>${esc(r.cmd)}</code>
+        <span class="saved-label" title="${esc(r.label)}">${esc(r.label)}</span>
+        <button class="btn btn-sm" data-copy="${esc(r.cmd)}" data-label="${esc(r.label)}">複製</button>
+        <button class="btn btn-sm" data-fav="${esc(r.cmd)}" data-label="${esc(r.label)}">藏</button>
+      </li>`).join("") : `<li class="saved-item muted">尚無複製記錄</li>`;
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  async function copyCommand(cmd, label) {
+    if (!cmd) return;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(cmd); copied = true; } catch { copied = false; }
+    }
+    if (!copied) copied = fallbackCopy(cmd);
+    addRecent(cmd, label || "");
+    showToast((copied ? "已複製: " : "已記錄（請手動複製）: ") + cmd);
+  }
+
+  document.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest("[data-copy]");
+    if (copyBtn) {
+      e.stopPropagation();
+      copyCommand(copyBtn.dataset.copy, copyBtn.dataset.label || "");
+      return;
+    }
+    const favBtn = e.target.closest("[data-fav]");
+    if (favBtn) {
+      e.stopPropagation();
+      addFav(favBtn.dataset.fav, favBtn.dataset.label || "");
+      return;
+    }
+    const delBtn = e.target.closest("[data-delfav]");
+    if (delBtn) {
+      const idx = Number(delBtn.dataset.delfav);
+      const list = loadLS(LS_FAVS);
+      list.splice(idx, 1);
+      saveLS(LS_FAVS, list);
+      renderSaved();
+    }
+  });
+
+  $("addFavBtn").addEventListener("click", () => {
+    const cmd = $("customFavCmd").value.trim();
+    const label = $("customFavLabel").value.trim();
+    if (!cmd) return;
+    addFav(cmd, label);
+    $("customFavCmd").value = "";
+    $("customFavLabel").value = "";
+  });
+  $("clearFavBtn").addEventListener("click", () => { saveLS(LS_FAVS, []); renderSaved(); });
+  $("clearRecentBtn").addEventListener("click", () => { saveLS(LS_RECENT, []); renderSaved(); });
+
+  // Tabs
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      $("pane-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  function debounce(fn, ms) {
+    let t;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  }
+
+  // ===== ITEMS =====
+  const GRANT_MODE_INFO = {
+    normal: { badge: "普通道具", note: "語法：$CreateItem <VNum> [數量]。切勿傳第 3 個參數，否則 NosCore 會將數量退回 1。" },
+    sp: { badge: "SP變身卡", note: "語法：$CreateItem <VNum> [強化Upgrade 0–15] [外觀Design]（第 2 參數是強化，不是稀有度）。" },
+    gear: { badge: "武器/防具", note: "語法：$CreateItem <VNum> [稀有度Rare -2–8] [強化Upgrade 0–10]。" },
+    box: { badge: "禮盒", note: "語法：$CreateItem <VNum> [外觀Design] [稀有度Rare]。" },
+    colored: { badge: "染色物品", note: "語法：$CreateItem <VNum> [顏色/外觀Design]。" },
+    equip_other: { badge: "其他裝備", note: "語法：$CreateItem <VNum> [0] [強化Upgrade]。" },
+    gold_refused: { badge: "金幣（拒絕）", note: "NosCore 的 $CreateItem 會拒絕金幣類物品，請改用 $SetGold <金額>。" },
+  };
+
+  function buildItemCommand() {
+    const it = selectedItem;
+    const vnum = it ? it.vnum : 1011;
+    const mode = it ? it.grant_mode : "normal";
+    const amount = Math.max(1, Math.min(999, parseInt($("ciAmount").value || "1", 10) || 1));
+    const rare = Math.max(-2, Math.min(8, parseInt($("ciRare").value || "0", 10) || 0));
+    const upg = Math.max(0, Math.min(15, parseInt($("ciUpgrade").value || "0", 10) || 0));
+    const design = Math.max(0, Math.min(255, parseInt($("ciDesign").value || "0", 10) || 0));
+
+    let cmd = `$CreateItem ${vnum}`;
+    if (mode === "gold_refused") {
+      cmd = `$SetGold 50000000`;
+    } else if (mode === "sp") {
+      cmd = design > 0 ? `$CreateItem ${vnum} ${upg} ${design}` : (upg > 0 ? `$CreateItem ${vnum} ${upg}` : `$CreateItem ${vnum}`);
+    } else if (mode === "gear") {
+      cmd = upg > 0 ? `$CreateItem ${vnum} ${rare} ${Math.min(10, upg)}` : (rare !== 0 ? `$CreateItem ${vnum} ${rare}` : `$CreateItem ${vnum}`);
+    } else if (mode === "box") {
+      cmd = rare !== 0 ? `$CreateItem ${vnum} ${design} ${rare}` : (design > 0 ? `$CreateItem ${vnum} ${design}` : `$CreateItem ${vnum}`);
+    } else if (mode === "colored") {
+      cmd = design > 0 ? `$CreateItem ${vnum} ${design}` : `$CreateItem ${vnum}`;
+    } else if (mode === "equip_other") {
+      cmd = upg > 0 ? `$CreateItem ${vnum} 0 ${upg}` : `$CreateItem ${vnum}`;
+    } else {
+      cmd = amount > 1 ? `$CreateItem ${vnum} ${amount}` : `$CreateItem ${vnum}`;
+    }
+
+    const giftChar = $("giftChar").value.trim();
+    const giftAmt = Math.min(255, amount);
+    const giftCmd = `$Gift ${vnum} ${giftAmt} ${rare} ${upg}` + (giftChar ? ` ${giftChar}` : "");
+    const dropCmd = `$Drop ${vnum}`;
+
+    $("ciPreview").textContent = cmd;
+    $("giftPreview").textContent = giftCmd;
+    $("dropPreview").textContent = dropCmd;
+  }
+
+  function selectItem(it) {
+    selectedItem = it;
+    const info = GRANT_MODE_INFO[it.grant_mode] || GRANT_MODE_INFO.normal;
+    $("itemModeBadge").textContent = info.badge;
+    const noteEl = $("itemModeNote");
+    noteEl.textContent = info.note;
+    noteEl.style.display = "block";
+    $("itemDetailKv").innerHTML = `
+      <dt>VNum</dt><dd class="mono">${it.vnum}</dd>
+      <dt>繁體中文</dt><dd>${esc(it.name_zh || "-")}${it.has_zh ? "" : ' <span class="muted">(回退英文)</span>'}</dd>
+      <dt>英文</dt><dd class="muted">${esc(it.name_en || "-")}</dd>
+      <dt>類型</dt><dd>${esc(it.item_type_zh)} (${esc(it.item_type_en)})</dd>
+      <dt>需求 / 職業</dt><dd>${it.job_level_min > 0 ? "J" + it.job_level_min : "Lv" + it.level_min} · ${esc(it.class_label)}</dd>
+    `;
+    document.querySelectorAll("#itemTbody tr").forEach((tr) => {
+      tr.classList.toggle("selected", Number(tr.dataset.vnum) === it.vnum);
+    });
+    buildItemCommand();
+  }
+
+  async function fetchItems() {
+    const q = $("itemQ").value.trim();
+    const itype = $("itemTypeSel").value;
+    const url = `/api/items?q=${encodeURIComponent(q)}&item_type=${encodeURIComponent(itype)}&limit=${PAGE_SIZE}&offset=${itemOffset}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    itemTotal = data.total;
+    const tbody = $("itemTbody");
+    tbody.innerHTML = data.items.map((it) => {
+      const lvl = it.job_level_min > 0 ? `J${it.job_level_min}` : (it.level_min > 0 ? `Lv${it.level_min}` : "-");
+      const quickCmd = it.grant_mode === "gold_refused" ? "$SetGold 50000000" : `$CreateItem ${it.vnum}`;
+      return `<tr data-vnum="${it.vnum}" class="${selectedItem && selectedItem.vnum === it.vnum ? "selected" : ""}">
+        <td class="num">${it.vnum}</td>
+        <td><strong>${esc(it.name_zh)}</strong>${it.has_zh ? "" : ' <span class="muted" style="font-size:11px">[EN]</span>'}</td>
+        <td class="muted">${esc(it.name_en)}</td>
+        <td><span class="badge">${esc(it.item_type_zh)}</span></td>
+        <td class="mono muted">${lvl}</td>
+        <td><button class="btn btn-sm" data-copy="${esc(quickCmd)}" data-label="${esc(it.name_zh)}">複製</button></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">找不到符合條件的物品</td></tr>`;
+
+    tbody.querySelectorAll("tr[data-vnum]").forEach((tr, idx) => {
+      tr.addEventListener("click", () => selectItem(data.items[idx]));
+    });
+    const end = Math.min(itemOffset + data.items.length, itemTotal);
+    $("itemStatus").textContent = itemTotal ? `顯示 ${itemOffset + 1}–${end} / 共 ${itemTotal} 筆` : "0 筆";
+    $("itemPrevBtn").disabled = itemOffset <= 0;
+    $("itemNextBtn").disabled = itemOffset + PAGE_SIZE >= itemTotal;
+  }
+
+  ["ciAmount", "ciRare", "ciUpgrade", "ciDesign", "giftChar"].forEach((id) => {
+    $(id).addEventListener("input", buildItemCommand);
+  });
+  $("ciCopyBtn").addEventListener("click", () => copyCommand($("ciPreview").textContent, selectedItem ? selectedItem.name_zh : ""));
+  $("ciFavBtn").addEventListener("click", () => addFav($("ciPreview").textContent, selectedItem ? selectedItem.name_zh : ""));
+  $("giftCopyBtn").addEventListener("click", () => copyCommand($("giftPreview").textContent, selectedItem ? selectedItem.name_zh + " (包裹)" : "包裹"));
+  $("dropCopyBtn").addEventListener("click", () => copyCommand($("dropPreview").textContent, selectedItem ? selectedItem.name_zh + " (掉落)" : "掉落"));
+
+  $("itemQ").addEventListener("input", debounce(() => { itemOffset = 0; fetchItems(); }, 150));
+  $("itemTypeSel").addEventListener("change", () => {
+    itemOffset = 0;
+    const v = $("itemTypeSel").value;
+    document.querySelectorAll("#itemPills .pill").forEach((p) => p.classList.toggle("active", p.dataset.type === v));
+    fetchItems();
+  });
+  $("itemPills").addEventListener("click", (e) => {
+    const p = e.target.closest(".pill");
+    if (!p) return;
+    document.querySelectorAll("#itemPills .pill").forEach((x) => x.classList.remove("active"));
+    p.classList.add("active");
+    $("itemTypeSel").value = p.dataset.type;
+    itemOffset = 0;
+    fetchItems();
+  });
+  $("itemResetBtn").addEventListener("click", () => {
+    $("itemQ").value = "";
+    $("itemTypeSel").value = "";
+    document.querySelectorAll("#itemPills .pill").forEach((x) => x.classList.toggle("active", x.dataset.type === ""));
+    itemOffset = 0;
+    fetchItems();
+  });
+  $("itemPrevBtn").addEventListener("click", () => { itemOffset = Math.max(0, itemOffset - PAGE_SIZE); fetchItems(); });
+  $("itemNextBtn").addEventListener("click", () => { if (itemOffset + PAGE_SIZE < itemTotal) { itemOffset += PAGE_SIZE; fetchItems(); } });
+
+  // ===== MAPS =====
+  function buildMapCommand() {
+    const player = $("tpPlayer").value.trim();
+    const mapId = $("tpMapId").value.trim();
+    const x = $("tpX").value.trim();
+    const y = $("tpY").value.trim();
+    let cmd;
+    if (player) {
+      cmd = `$Teleport ${player}`;
+    } else if (x !== "" && y !== "") {
+      cmd = `$Teleport ${mapId} ${x} ${y}`;
+    } else {
+      cmd = `$Teleport ${mapId}`;
+    }
+    $("tpPreview").textContent = cmd;
+  }
+
+  function selectMap(m) {
+    selectedMap = m;
+    $("mapSrcBadge").textContent = m.coord_source || "safe";
+    $("mapDetailKv").innerHTML = `
+      <dt>MapId</dt><dd class="mono">${m.map_id}</dd>
+      <dt>繁體中文</dt><dd>${esc(m.name_zh || "-")}</dd>
+      <dt>英文</dt><dd class="muted">${esc(m.name_en || "-")}</dd>
+      <dt>安全座標</dt><dd class="mono">(${m.safe_x}, ${m.safe_y})</dd>
+      <dt>地圖尺寸</dt><dd class="mono">${m.width} × ${m.height}</dd>
+    `;
+    $("tpPlayer").value = "";
+    $("tpMapId").value = m.map_id;
+    $("tpX").value = m.safe_x;
+    $("tpY").value = m.safe_y;
+    document.querySelectorAll("#mapTbody tr").forEach((tr) => {
+      tr.classList.toggle("selected", Number(tr.dataset.mapId) === m.map_id);
+    });
+    buildMapCommand();
+  }
+
+  async function fetchMaps() {
+    const q = $("mapQ").value.trim();
+    const res = await fetch(`/api/maps?q=${encodeURIComponent(q)}&limit=${PAGE_SIZE}&offset=${mapOffset}`);
+    const data = await res.json();
+    mapTotal = data.total;
+    const tbody = $("mapTbody");
+    tbody.innerHTML = data.maps.map((m) => {
+      const cmd = `$Teleport ${m.map_id} ${m.safe_x} ${m.safe_y}`;
+      return `<tr data-map-id="${m.map_id}" class="${selectedMap && selectedMap.map_id === m.map_id ? "selected" : ""}">
+        <td class="num">${m.map_id}</td>
+        <td><strong>${esc(m.name_zh || "-")}</strong>${m.has_zh ? "" : (m.name_en ? ' <span class="muted" style="font-size:11px">[EN]</span>' : "")}</td>
+        <td class="muted">${esc(m.name_en)}</td>
+        <td class="mono">(${m.safe_x}, ${m.safe_y})</td>
+        <td class="mono muted">${m.width}×${m.height}</td>
+        <td><button class="btn btn-sm" data-copy="${esc(cmd)}" data-label="${esc(m.name_zh || "Map " + m.map_id)}">複製</button></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">找不到符合條件的地圖</td></tr>`;
+
+    tbody.querySelectorAll("tr[data-map-id]").forEach((tr, idx) => {
+      tr.addEventListener("click", () => selectMap(data.maps[idx]));
+    });
+    const end = Math.min(mapOffset + data.maps.length, mapTotal);
+    $("mapStatus").textContent = mapTotal ? `顯示 ${mapOffset + 1}–${end} / 共 ${mapTotal} 筆` : "0 筆";
+    $("mapPrevBtn").disabled = mapOffset <= 0;
+    $("mapNextBtn").disabled = mapOffset + PAGE_SIZE >= mapTotal;
+  }
+
+  ["tpMapId", "tpX", "tpY", "tpPlayer"].forEach((id) => $(id).addEventListener("input", buildMapCommand));
+  $("tpUseSafeBtn").addEventListener("click", () => {
+    $("tpPlayer").value = "";
+    $("tpX").value = selectedMap.safe_x;
+    $("tpY").value = selectedMap.safe_y;
+    buildMapCommand();
+  });
+  $("tpClearXYBtn").addEventListener("click", () => { $("tpX").value = ""; $("tpY").value = ""; buildMapCommand(); });
+  $("tpCopyBtn").addEventListener("click", () => copyCommand($("tpPreview").textContent, selectedMap ? selectedMap.name_zh : "傳送"));
+  $("tpFavBtn").addEventListener("click", () => addFav($("tpPreview").textContent, selectedMap ? selectedMap.name_zh : "傳送"));
+
+  $("mapQuickPills").addEventListener("click", (e) => {
+    const p = e.target.closest(".pill");
+    if (!p) return;
+    $("mapQ").value = p.dataset.map;
+    mapOffset = 0;
+    fetchMaps();
+  });
+  $("mapQ").addEventListener("input", debounce(() => { mapOffset = 0; fetchMaps(); }, 150));
+  $("mapResetBtn").addEventListener("click", () => { $("mapQ").value = ""; mapOffset = 0; fetchMaps(); });
+  $("mapPrevBtn").addEventListener("click", () => { mapOffset = Math.max(0, mapOffset - PAGE_SIZE); fetchMaps(); });
+  $("mapNextBtn").addEventListener("click", () => { if (mapOffset + PAGE_SIZE < mapTotal) { mapOffset += PAGE_SIZE; fetchMaps(); } });
+
+  // ===== MONSTERS =====
+  function buildMobCommand() {
+    const vnum = Math.max(1, parseInt($("mobVnum").value || "1", 10) || 1);
+    const count = Math.max(1, Math.min(20, parseInt($("mobCount").value || "1", 10) || 1));
+    const lvlRaw = $("mateLevel").value.trim();
+    const lvlSuffix = lvlRaw ? ` ${Math.max(1, Math.min(99, parseInt(lvlRaw, 10) || 1))}` : "";
+    $("mobPreview").textContent = `$SpawnMonster ${vnum} ${count}`;
+    $("matePetPreview").textContent = `$Mate ${vnum} Pet${lvlSuffix}`;
+    $("matePartnerPreview").textContent = `$Mate ${vnum} Partner${lvlSuffix}`;
+  }
+
+  function selectMob(m) {
+    selectedMob = m;
+    $("mobDetailKv").innerHTML = `
+      <dt>VNum</dt><dd class="mono">${m.vnum}</dd>
+      <dt>繁體中文</dt><dd>${esc(m.name_zh || "-")}</dd>
+      <dt>英文</dt><dd class="muted">${esc(m.name_en || "-")}</dd>
+      <dt>等級 / XP</dt><dd class="mono">Lv${m.level} · XP ${m.xp}</dd>
+      <dt>HP / MP</dt><dd class="mono">${m.max_hp} / ${m.max_mp}</dd>
+    `;
+    $("mobVnum").value = m.vnum;
+    document.querySelectorAll("#mobTbody tr").forEach((tr) => {
+      tr.classList.toggle("selected", Number(tr.dataset.vnum) === m.vnum);
+    });
+    buildMobCommand();
+  }
+
+  async function fetchMonsters() {
+    const q = $("mobQ").value.trim();
+    const res = await fetch(`/api/monsters?q=${encodeURIComponent(q)}&limit=${PAGE_SIZE}&offset=${mobOffset}`);
+    const data = await res.json();
+    mobTotal = data.total;
+    const tbody = $("mobTbody");
+    tbody.innerHTML = data.monsters.map((m) => {
+      const cmd = `$SpawnMonster ${m.vnum} 1`;
+      return `<tr data-vnum="${m.vnum}" class="${selectedMob && selectedMob.vnum === m.vnum ? "selected" : ""}">
+        <td class="num">${m.vnum}</td>
+        <td><strong>${esc(m.name_zh || "-")}</strong>${m.has_zh ? "" : (m.name_en ? ' <span class="muted" style="font-size:11px">[EN]</span>' : "")}</td>
+        <td class="muted">${esc(m.name_en)}</td>
+        <td class="num">${m.level}</td>
+        <td class="num muted">${m.max_hp} / ${m.max_mp}</td>
+        <td><button class="btn btn-sm" data-copy="${esc(cmd)}" data-label="${esc(m.name_zh)}">複製</button></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">找不到符合條件的怪物</td></tr>`;
+
+    tbody.querySelectorAll("tr[data-vnum]").forEach((tr, idx) => {
+      tr.addEventListener("click", () => selectMob(data.monsters[idx]));
+    });
+    const end = Math.min(mobOffset + data.monsters.length, mobTotal);
+    $("mobStatus").textContent = mobTotal ? `顯示 ${mobOffset + 1}–${end} / 共 ${mobTotal} 筆` : "0 筆";
+    $("mobPrevBtn").disabled = mobOffset <= 0;
+    $("mobNextBtn").disabled = mobOffset + PAGE_SIZE >= mobTotal;
+  }
+
+  ["mobVnum", "mobCount", "mateLevel"].forEach((id) => $(id).addEventListener("input", buildMobCommand));
+  $("mobCopyBtn").addEventListener("click", () => copyCommand($("mobPreview").textContent, selectedMob ? selectedMob.name_zh : "召喚怪物"));
+  $("mobFavBtn").addEventListener("click", () => addFav($("mobPreview").textContent, selectedMob ? selectedMob.name_zh : "召喚怪物"));
+  $("matePetCopyBtn").addEventListener("click", () => copyCommand($("matePetPreview").textContent, selectedMob ? selectedMob.name_zh + " (Pet)" : "Pet"));
+  $("matePartnerCopyBtn").addEventListener("click", () => copyCommand($("matePartnerPreview").textContent, selectedMob ? selectedMob.name_zh + " (Partner)" : "Partner"));
+
+  $("mobQ").addEventListener("input", debounce(() => { mobOffset = 0; fetchMonsters(); }, 150));
+  $("mobResetBtn").addEventListener("click", () => { $("mobQ").value = ""; mobOffset = 0; fetchMonsters(); });
+  $("mobPrevBtn").addEventListener("click", () => { mobOffset = Math.max(0, mobOffset - PAGE_SIZE); fetchMonsters(); });
+  $("mobNextBtn").addEventListener("click", () => { if (mobOffset + PAGE_SIZE < mobTotal) { mobOffset += PAGE_SIZE; fetchMonsters(); } });
+
+  // ===== QUICK COMMANDS =====
+  const QUICK_CARDS = [
+    { title: "移動速度", desc: "$Speed <byte>", inputs: [{ k: "v", type: "number", val: "25", ph: "速度" }], build: (s) => `$Speed ${s.v || 25}` },
+    { title: "背包金幣", desc: "$SetGold（別名 $Gold）", inputs: [{ k: "v", type: "number", val: "50000000", ph: "金額" }, { k: "n", type: "text", val: "", ph: "角色名(選填)" }], build: (s) => `$SetGold ${s.v || 50000000}` + (s.n ? ` ${s.n}` : "") },
+    { title: "銀行金幣", desc: "$SetBankGold", inputs: [{ k: "v", type: "number", val: "1000000000", ph: "金額" }], build: (s) => `$SetBankGold ${s.v || 1000000000}` },
+    { title: "隱身 / 匿名", desc: "切換 GM 隱身狀態", buttons: ["$Hide", "$Invisible"] },
+    { title: "無敵 / 治療", desc: "真無敵開關 / 清負面並回滿", buttons: ["$GodMode", "$Heal"] },
+    { title: "髮型 / 髮色 / 變性", desc: "$SetHairStyle / $SetHairColor / $ChangeGender", inputs: [{ k: "st", type: "number", val: "1", ph: "髮型" }, { k: "co", type: "number", val: "5", ph: "髮色" }], multi: (s) => [`$SetHairStyle ${s.st || 1}`, `$SetHairColor ${s.co || 5}`, `$ChangeGender`] },
+    { title: "切換職業", desc: "$ChangeClass", inputs: [{ k: "c", type: "select", opts: ["Adventurer", "Swordsman", "Archer", "Mage", "MartialArtist"], val: "Swordsman" }, { k: "n", type: "text", val: "", ph: "角色名(選填)" }], build: (s) => `$ChangeClass ${s.c}` + (s.n ? ` ${s.n}` : "") },
+    { title: "等級設定", desc: "$SetLevel / $SetJobLevel / $SetHeroLevel", inputs: [{ k: "v", type: "number", val: "99", ph: "等級" }], multi: (s) => [`$SetLevel ${s.v || 99}`, `$SetJobLevel ${Math.min(80, Number(s.v) || 80)}`, `$SetHeroLevel ${Math.min(80, Number(s.v) || 60)}`] },
+    { title: "聲望設定", desc: "$SetReputation（別名 $Reputation）", inputs: [{ k: "v", type: "number", val: "5000000", ph: "聲望" }], build: (s) => `$SetReputation ${s.v || 5000000}` },
+    { title: "SP 點數", desc: "普通點(上限10000) / 額外點(上限1000000)", inputs: [{ k: "p", type: "number", val: "10000", ph: "普通點" }, { k: "a", type: "number", val: "500000", ph: "額外點" }], multi: (s) => [`$SetSpPoint ${s.p || 10000}`, `$SetSpAdditionPoint ${s.a || 500000}`] },
+    { title: "座標 / 清怪 / 切頻", desc: "$Position / $KillMonsters / $ChangeChannel", inputs: [{ k: "r", type: "number", val: "15", ph: "清怪半徑1-15" }], multi: (s) => [`$Position`, `$KillMonsters ${s.r || 15}`, `$ChangeChannel 1`] },
+    { title: "活動 / 遠征", desc: "$Event / $Act4Raid", inputs: [{ k: "e", type: "select", opts: ["InstantCombat", "LandOfDeath", "IceBreaker", "TalentArena", "Act4Ship", "RainbowBattle", "MasterArena", "SheepFarm", "BushiKingDefence", "DodgeMeteor"], val: "InstantCombat" }], multi: (s) => [`$Event ${s.e}`, `$Act4Raid morcos`] },
+    { title: "Buff / 特效", desc: "$Buff <CardId> / $Effect <EffectId>", inputs: [{ k: "b", type: "number", val: "155", ph: "CardId" }, { k: "e", type: "number", val: "857", ph: "EffectId" }], multi: (s) => [`$Buff ${s.b || 155}`, `$Effect ${s.e || 857}`] },
+    { title: "公告", desc: "全服 $Shout / 當前頻道 $ShoutHere", inputs: [{ k: "m", type: "text", val: "伺服器測試公告", ph: "公告內容" }], multi: (s) => [`$Shout ${s.m || ""}`.trim(), `$ShoutHere ${s.m || ""}`.trim()] },
+  ];
+
+  function renderQuickCards() {
+    const grid = $("quickGrid");
+    grid.innerHTML = "";
+    QUICK_CARDS.forEach((qc) => {
+      const card = document.createElement("div");
+      card.className = "qcard";
+      const state = {};
+      (qc.inputs || []).forEach((inp) => { state[inp.k] = inp.val; });
+
+      card.innerHTML = `<div class="qcard-hd"><span class="qcard-title">${esc(qc.title)}</span></div>
+        <div class="qcard-desc">${esc(qc.desc)}</div>`;
+
+      if (qc.inputs) {
+        const row = document.createElement("div");
+        row.className = "qcard-inputs";
+        qc.inputs.forEach((inp) => {
+          let el;
+          if (inp.type === "select") {
+            el = document.createElement("select");
+            inp.opts.forEach((o) => {
+              const op = document.createElement("option");
+              op.value = o; op.textContent = o;
+              if (o === inp.val) op.selected = true;
+              el.appendChild(op);
+            });
+          } else {
+            el = document.createElement("input");
+            el.type = inp.type;
+            el.value = inp.val;
+            el.placeholder = inp.ph || "";
+          }
+          el.addEventListener("input", () => { state[inp.k] = el.value; refresh(); });
+          el.addEventListener("change", () => { state[inp.k] = el.value; refresh(); });
+          row.appendChild(el);
+        });
+        card.appendChild(row);
+      }
+
+      const out = document.createElement("div");
+      out.style.display = "flex";
+      out.style.flexDirection = "column";
+      out.style.gap = "4px";
+      card.appendChild(out);
+
+      function refresh() {
+        const cmds = qc.buttons ? qc.buttons : (qc.multi ? qc.multi(state) : [qc.build(state)]);
+        out.innerHTML = cmds.map((c) => `
+          <div class="qcard-foot">
+            <code title="${esc(c)}">${esc(c)}</code>
+            <button class="btn btn-sm" data-copy="${esc(c)}" data-label="${esc(qc.title)}">複製</button>
+          </div>`).join("");
+      }
+      refresh();
+      grid.appendChild(card);
+    });
+  }
+
+  function renderCommands() {
+    const q = $("cmdQ").value.trim().toLowerCase();
+    const cat = $("cmdCatSel").value;
+    const rows = allCommands.filter((c) => {
+      if (cat && c.category !== cat) return false;
+      if (!q) return true;
+      return c.name.toLowerCase().includes(q)
+        || c.desc.toLowerCase().includes(q)
+        || c.syntax.toLowerCase().includes(q)
+        || c.aliases.some((a) => a.toLowerCase().includes(q));
+    });
+    $("cmdTbody").innerHTML = rows.map((c) => {
+      const aliasHtml = c.aliases.length ? `<div class="muted" style="font-size:11px">別名: ${c.aliases.map(esc).join(", ")}</div>` : "";
+      const authCls = c.authority === "Moderator" ? "badge-mod" : "badge-gm";
+      const exHtml = c.examples.map((ex) =>
+        `<div style="margin-bottom:2px"><button class="btn btn-sm mono" style="max-width:155px;overflow:hidden;text-overflow:ellipsis" title="點擊複製：${esc(ex)}" data-copy="${esc(ex)}" data-label="${esc(c.name)}">${esc(ex)}</button></div>`
+      ).join("");
+      return `<tr>
+        <td><strong class="mono">${esc(c.name)}</strong>${aliasHtml}</td>
+        <td><span class="badge ${authCls}">${esc(c.authority)}</span></td>
+        <td><span class="badge">${esc(c.category)}</span></td>
+        <td class="mono" style="font-size:11.5px">${esc(c.syntax)}</td>
+        <td>${esc(c.desc)}</td>
+        <td>${exHtml}</td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">找不到符合條件的指令</td></tr>`;
+  }
+
+  $("cmdQ").addEventListener("input", renderCommands);
+  $("cmdCatSel").addEventListener("change", renderCommands);
+
+  // ===== INIT =====
+  async function init() {
+    renderSaved();
+    renderQuickCards();
+
+    const [metaRes, cmdRes] = await Promise.all([fetch("/api/meta"), fetch("/api/commands")]);
+    meta = await metaRes.json();
+    const cmdData = await cmdRes.json();
+    allCommands = cmdData.commands;
+
+    $("cnt-items").textContent = meta.counts.items;
+    $("cnt-maps").textContent = meta.counts.maps;
+    $("cnt-monsters").textContent = meta.counts.monsters;
+    $("cnt-commands").textContent = meta.counts.commands;
+    $("metaLine").innerHTML = `
+      <span>DB: <code class="mono">${esc(meta.db)}</code></span>
+      <span>繁中命中: 物品 ${meta.hk_hits.items} · 地圖 ${meta.hk_hits.maps} · 怪物 ${meta.hk_hits.monsters}</span>
+      <span>載入: ${esc(meta.loaded_at)}</span>
+    `;
+
+    const sel = $("itemTypeSel");
+    meta.item_types.forEach((t) => {
+      const op = document.createElement("option");
+      op.value = String(t.id);
+      op.textContent = `${t.id} ${t.zh} (${t.en}) · ${t.count}`;
+      sel.appendChild(op);
+    });
+
+    const catSel = $("cmdCatSel");
+    meta.command_categories.forEach((c) => {
+      const op = document.createElement("option");
+      op.value = c;
+      op.textContent = c;
+      catSel.appendChild(op);
+    });
+
+    renderCommands();
+    buildItemCommand();
+    buildMapCommand();
+    buildMobCommand();
+    await Promise.all([fetchItems(), fetchMaps(), fetchMonsters()]);
+  }
+
+  init().catch((err) => {
+    $("metaLine").textContent = "載入失敗: " + err.message;
+  });
+})();
+</script>
+</body>
+</html>

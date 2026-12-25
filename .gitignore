@@ -1,0 +1,16 @@
+*.NOS
+*.exe
+*.dll
+*.pid
+*.log
+*.key
+*.pem
+.env
+pgdata/
+.DS_Store
+config/world.yml
+config/login.yml
+config/master.yml
+config/database.yml
+config/api.yml
+config/parser.yml

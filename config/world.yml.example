@@ -1,0 +1,497 @@
+MasterCommunication:
+  Password: ${MASTER_PASSWORD,CHANGE_ME}
+  Host: ${MASTER_HOST,http://localhost}
+  Port: ${MASTER_PORT,5000}
+ServerName: S1-NosCore
+Host: ${HOST,127.0.0.1}
+Port: ${WORLD_PORT,1337}
+DisplayHost: 127.0.0.1
+DisplayPort: ${WORLD_PORT,1337}
+ConnectedAccountLimit: 100
+SceneOnCreate: false
+StartInMaintenance: false
+# A world started with ACT4_CHANNEL=true (and its own WORLD_PORT) is the Act 4 channel: it hosts
+# Glacernon, the ship sails there, and it stays out of the channel list. Without one, every
+# channel hosts Glacernon itself.
+Act4Channel: ${ACT4_CHANNEL,false}
+#0-3 English / International
+#4-7 German
+#8-11 French
+#12-15 Italian
+#16-19 Polish
+#20-23 Spanish
+ServerId: 0
+# The notice board the client shows on entering the game: at most ten lines, in the server's language.
+NoticeBoard:
+  - Powered by NosCore
+  - "GitHub: https://github.com/NosCoreIO/NosCore/"
+WebApi:
+  Host: ${WEBAPI_HOST,http://localhost}
+  Port: 5001
+  Password: ${MASTER_PASSWORD,CHANGE_ME}
+Language: en
+Database:
+  Host: ${DB_HOST,localhost}
+  Port: ${DB_PORT,5432}
+  Database: noscore
+  Username: ${DB_USER,postgres}
+  Password: ${DB_PASSWORD,CHANGE_ME}
+# A connection that sends more than this is disconnected. The busiest play sends about ten packets a second.
+PacketLimit:
+  PerSecond: 100
+  Burst: 5000
+Messaging:
+  Transport: ${MESSAGING_TRANSPORT,Postgresql}
+  PollingIntervalMs: 1000
+  RabbitMqUri: ${RABBITMQ_URI,amqp://user:CHANGE_ME@localhost:5672}
+BackpackSize: 48
+ParcelBoxSize: 20
+MaxItemAmount: 999
+MaxGoldAmount: 1000000000
+MaxBankGoldAmount: 100000000000
+MaxSpPoints: 10000
+MaxAdditionalSpPoints: 1000000
+XpRate: 5
+JobXpRate: 5
+HeroXpRate: 5
+DropRate: 3
+FairyXpRate: 5
+GoldRate: 1
+AllClassAvailableOnCreate: false
+# Each channel runs its own events. An event starts at the listed times of day (At), or every
+# Every from midnight shifted by Offset, or Gap after its previous run ended; its countdown runs
+# before. A GM can start one with $Event.
+Events:
+- Type: InstantCombat
+  Every: 01:00:00
+  Offset: 00:00:00
+# When nobody joins, the next one starts 40 min 24 s after this one, which ended 9 s after its start.
+- Type: IceBreaker
+  Gap: 00:40:15
+- Type: LandOfDeath
+  At:
+  - 14:00:00
+  - 19:00:00
+- Type: TalentArena
+  At:
+  - 18:00:00
+- Type: MasterArena
+  Days:
+  - Saturday
+  - Sunday
+  At:
+  - 15:00:00
+- Type: RainbowBattle
+  Every: 02:00:00
+  Offset: 01:00:00
+# The mini-game raids take the quarter past in turn, each every third hour: a packet trace shows
+# Dodge Meteor at 02:15, 08:15 and 11:15, Bushi King Defence at 03:15 and 09:15, Sheep Farm at 04:15
+# and 10:15.
+- Type: DodgeMeteor
+  Every: 03:00:00
+  Offset: 02:15:00
+- Type: BushiKingDefence
+  Every: 03:00:00
+  Offset: 00:15:00
+- Type: SheepFarm
+  Every: 03:00:00
+  Offset: 01:15:00
+# Sails on the hour and half past; boarding opens 25 minutes before.
+- Type: Act4Ship
+  Every: 00:02:00
+  Offset: 00:00:00
+# The classes whose story starts at a later chapter, and the side quests they start with. The others start at
+# the first chapter, the beginner tutorial. A martial artist starts with the Act 4 story and "Mastering Martial Arts".
+StartingStories:
+  MartialArtist:
+    Chapter: 22
+    Quests:
+    - 6275
+# BasicEquipments / BasicSkills are keyed first by class name, then by starter origin:
+#   CreateAndUpgrade : Adventurer creation (lvl 1) and Adventurer -> specialist upgrade
+#   Create56         : specialist direct-create on normal server (level 56, martial artist 81)
+#   Create80         : any class direct-create when AllClassAvailableOnCreate=true
+BasicEquipments:
+  Adventurer:
+    CreateAndUpgrade:
+    - VNum: 1
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 8
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 12
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 2024
+      Amount: 10
+      NoscorePocketType: 2
+    - VNum: 2081
+      Amount: 1
+      NoscorePocketType: 2
+  Swordsman:
+    CreateAndUpgrade:
+    - VNum: 18
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 68
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 94
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 2082
+      Amount: 10
+      NoscorePocketType: 2
+    Create56:
+    - VNum: 901
+      Amount: 1
+      NoscorePocketType: 0
+      Upgrade: 5
+    - VNum: 902
+      Amount: 1
+      NoscorePocketType: 0
+      Upgrade: 5
+    - VNum: 884
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 885
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 886
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 887
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4833
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4834
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4870
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4989
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4995
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4996
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4997
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4998
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 2082
+      Amount: 100
+      NoscorePocketType: 2
+    Create80: []
+  Archer:
+    CreateAndUpgrade:
+    - VNum: 32
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 78
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 107
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 2083
+      Amount: 10
+      NoscorePocketType: 2
+    Create56:
+    - VNum: 903
+      Amount: 1
+      NoscorePocketType: 0
+      Upgrade: 5
+    - VNum: 904
+      Amount: 1
+      NoscorePocketType: 0
+      Upgrade: 5
+    - VNum: 884
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 885
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 886
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 887
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4833
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4834
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4870
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4989
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4995
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4996
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4997
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4998
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 2083
+      Amount: 100
+      NoscorePocketType: 2
+    Create80: []
+  Mage:
+    CreateAndUpgrade:
+    - VNum: 46
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 86
+      Amount: 1
+      NoscorePocketType: 8
+    - VNum: 120
+      Amount: 1
+      NoscorePocketType: 8
+    Create56:
+    - VNum: 905
+      Amount: 1
+      NoscorePocketType: 0
+      Upgrade: 5
+    - VNum: 906
+      Amount: 1
+      NoscorePocketType: 0
+      Upgrade: 5
+    - VNum: 884
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 885
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 886
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 887
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4833
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4834
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4870
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4989
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4995
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4996
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4997
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4998
+      Amount: 1
+      NoscorePocketType: 0
+    Create80: []
+  MartialArtist:
+    # The game's Martial Artist Starter Pack, in its untradable versions.
+    Create56:
+    - VNum: 884
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 885
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 886
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 887
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4503
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4504
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4756
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4757
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4999
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4833
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4834
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4870
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4989
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4995
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4996
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4997
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 4998
+      Amount: 1
+      NoscorePocketType: 0
+    - VNum: 9042
+      Amount: 99
+      NoscorePocketType: 1
+    Create80: []
+BasicSkills:
+  # 200 / 201 / 209 (Adventurer primary / secondary / Pet Catcher) are given to every
+  # new character by CharNewPacketHandler and must not live here, otherwise a misedit
+  # could create characters without the capture slot working.
+  Adventurer:
+    CreateAndUpgrade: []
+  Swordsman:
+    CreateAndUpgrade:
+    - 220
+    - 221
+    - 235
+    Create56:
+    - 220
+    - 221
+    - 222
+    - 223
+    - 224
+    - 225
+    - 226
+    - 227
+    - 228
+    - 229
+    - 230
+    - 231
+    - 232
+    - 233
+    - 234
+    - 235
+    - 22
+    - 25
+    - 29
+    - 38
+    - 41
+    - 46
+    - 50
+    - 53
+    - 57
+    Create80: []
+  Archer:
+    CreateAndUpgrade:
+    - 240
+    - 241
+    - 236
+    Create56:
+    - 240
+    - 241
+    - 242
+    - 243
+    - 244
+    - 245
+    - 246
+    - 247
+    - 248
+    - 249
+    - 250
+    - 251
+    - 252
+    - 253
+    - 254
+    - 255
+    - 256
+    - 236
+    - 21
+    - 26
+    - 29
+    - 37
+    - 41
+    - 46
+    - 50
+    - 53
+    - 57
+    - 60
+    Create80: []
+  Mage:
+    CreateAndUpgrade:
+    - 260
+    - 261
+    - 237
+    Create56:
+    - 260
+    - 261
+    - 262
+    - 263
+    - 264
+    - 265
+    - 266
+    - 267
+    - 268
+    - 269
+    - 270
+    - 271
+    - 272
+    - 273
+    - 274
+    - 275
+    - 276
+    - 277
+    - 237
+    - 30
+    - 37
+    - 42
+    - 46
+    - 50
+    - 53
+    - 58
+    Create80: []
+  MartialArtist:
+    Create56:
+    - 1525
+    - 1526
+    - 1527
+    - 1528
+    - 1529
+    - 1530
+    - 1531
+    - 1532
+    - 1533
+    - 1534
+    - 1535
+    - 1536
+    - 1537
+    - 1538
+    - 1539
+    - 1565
+    Create80: []

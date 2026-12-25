@@ -1,0 +1,1404 @@
+diff --git a/instances/act4-ship.csx b/instances/act4-ship.csx
+index 134e77f..69a4acc 100644
+--- a/instances/act4-ship.csx
++++ b/instances/act4-ship.csx
+@@ -8,7 +8,7 @@ public class Act4Ship : ShipScript
+     private const short ShownDeck = 149;
+ 
+     public Act4Ship()
+-        : base(TimeSpan.FromMinutes(25))
++        : base(TimeSpan.FromSeconds(110))
+     {
+         Definition = InstanceDefinitionBuilder.Named(0, "act4-ship", "act4-ship")
+             .WithMapRoom(148, ShownDeck, out _, Captain, FabianFrost)
+diff --git a/src/NosCore.Core/Configuration/WorldConfiguration.cs b/src/NosCore.Core/Configuration/WorldConfiguration.cs
+index 6bac295..cfc9c96 100644
+--- a/src/NosCore.Core/Configuration/WorldConfiguration.cs
++++ b/src/NosCore.Core/Configuration/WorldConfiguration.cs
+@@ -78,6 +78,18 @@ namespace NosCore.Core.Configuration
+ 
+         public int MaxAdditionalSpPoints { get; set; }
+ 
++        public int XpRate { get; set; } = 1;
++
++        public int JobXpRate { get; set; } = 1;
++
++        public int HeroXpRate { get; set; } = 1;
++
++        public int DropRate { get; set; } = 1;
++
++        public int FairyXpRate { get; set; } = 1;
++
++        public int GoldRate { get; set; } = 1;
++
+         public bool AllClassAvailableOnCreate { get; set; }
+ 
+         // How long one instance script trigger, or one of its effects, may take before the run is
+diff --git a/src/NosCore.GameObject/Messaging/Handlers/Quest/QuestDropHandler.cs b/src/NosCore.GameObject/Messaging/Handlers/Quest/QuestDropHandler.cs
+index e556b75..a5e6439 100644
+--- a/src/NosCore.GameObject/Messaging/Handlers/Quest/QuestDropHandler.cs
++++ b/src/NosCore.GameObject/Messaging/Handlers/Quest/QuestDropHandler.cs
+@@ -9,6 +9,8 @@ using System.Linq;
+ using System.Threading.Tasks;
+ using JetBrains.Annotations;
+ using Microsoft.Extensions.Logging;
++using Microsoft.Extensions.Options;
++using NosCore.Core.Configuration;
+ using NosCore.Data.Enumerations.I18N;
+ using NosCore.GameObject.Ecs;
+ using NosCore.GameObject.Ecs.Extensions;
+@@ -32,6 +34,7 @@ namespace NosCore.GameObject.Messaging.Handlers.Quest
+     public sealed class QuestDropHandler(IQuestDropService questDropService, IScriptedInstanceService scriptedInstanceService,
+         IItemGenerationService itemGenerationService, IMapItemGenerationService mapItemGenerationService,
+         IGroupLootService groupLootService,
++        IOptions<WorldConfiguration> worldConfiguration,
+         ILogger<QuestDropHandler> logger, ILogLanguageLocalizer<LogLanguageKey> logLanguage)
+     {
+         [UsedImplicitly]
+@@ -48,7 +51,7 @@ namespace NosCore.GameObject.Messaging.Handlers.Quest
+                 ? host.Entrance.Definition?.Id
+                 : null;
+             var collectors = mapInstance.EcsWorld.PartiesOf(evt.HitSnapshot.Keys);
+-            foreach (var (vNum, collector) in questDropService.RollDrops(collectors, mob, mapInstance.DropRate, timeSpaceId))
++            foreach (var (vNum, collector) in questDropService.RollDrops(collectors, mob, mapInstance.DropRate * Math.Max(1, worldConfiguration.Value.DropRate), timeSpaceId))
+             {
+                 try
+                 {
+diff --git a/src/NosCore.GameObject/Networking/PacketTypes.cs b/src/NosCore.GameObject/Networking/PacketTypes.cs
+index 35d9830..2b791f8 100644
+--- a/src/NosCore.GameObject/Networking/PacketTypes.cs
++++ b/src/NosCore.GameObject/Networking/PacketTypes.cs
+@@ -10,7 +10,6 @@ using System.Linq;
+ using System.Reflection;
+ using Autofac;
+ using NosCore.Data.CommandPackets;
+-using NosCore.Networking.Encoding;
+ using NosCore.Packets;
+ using NosCore.Packets.Attributes;
+ using NosCore.Packets.Enumerations;
+@@ -54,7 +53,7 @@ namespace NosCore.GameObject.Networking
+             builder.Register(_ => WorldDeserializer()).As<IDeserializer>().SingleInstance();
+             builder.Register(_ => WorldSerializer()).As<ISerializer>().SingleInstance();
+             // Clients with the same encoder share the bytes of a broadcast, which is otherwise encoded once for each.
+-            builder.RegisterType<WorldEncoder>().AsImplementedInterfaces().SingleInstance();
++            builder.RegisterType<Cp950WorldEncoder>().AsImplementedInterfaces().SingleInstance();
+         }
+ 
+         private static IEnumerable<Type> ConcretePackets(Assembly assembly) =>
+diff --git a/src/NosCore.GameObject/Services/Act4RaidService/Act4RaidService.cs b/src/NosCore.GameObject/Services/Act4RaidService/Act4RaidService.cs
+index 2fa40f8..1aacfd6 100644
+--- a/src/NosCore.GameObject/Services/Act4RaidService/Act4RaidService.cs
++++ b/src/NosCore.GameObject/Services/Act4RaidService/Act4RaidService.cs
+@@ -66,6 +66,8 @@ namespace NosCore.GameObject.Services.Act4RaidService
+         IDao<Act4RaidWinDto, Guid> winDao, ISaveService saveService, IOptions<WorldConfiguration> worldConfiguration) : IAct4RaidService, ISingletonService
+     {
+         public const int Reputation = 10000;
++        private int EntryCost => Math.Min(war.RaidEntryCost, 0);
++        private int RevivalCost => Math.Min(war.RaidRevivalCost, 0);
+         private const int GateReach = 2;
+         private static readonly Duration AnswerTimeout = Duration.FromTimeSpan(PlayerRevivalService.AnswerTimeout);
+         private static readonly Duration ReviveDelay = Duration.FromSeconds(20);
+@@ -112,7 +114,7 @@ namespace NosCore.GameObject.Services.Act4RaidService
+                 return true;
+             }
+ 
+-            if (character.Act4Points < war.RaidEntryCost)
++            if (character.Act4Points < EntryCost)
+             {
+                 await RefuseEntryAsync(character);
+                 return true;
+@@ -125,7 +127,7 @@ namespace NosCore.GameObject.Services.Act4RaidService
+                     YesPacket = new PreqPacket { Parameter = 1 },
+                     Question = Game18NConstString.ReputationPointsRequiredToEnter,
+                     ArgumentType = 4,
+-                    Game18NArguments = { war.RaidEntryCost },
++                    Game18NArguments = { EntryCost },
+                 });
+                 return true;
+             }
+@@ -138,7 +140,7 @@ namespace NosCore.GameObject.Services.Act4RaidService
+             }
+ 
+             using var held = place.Held;
+-            if (!character.TrySpendContribution(war.RaidEntryCost))
++            if (!character.TrySpendContribution(EntryCost))
+             {
+                 await RefuseEntryAsync(character);
+                 return true;
+@@ -314,7 +316,7 @@ namespace NosCore.GameObject.Services.Act4RaidService
+             NoPacket = new RevivalPacket { Type = RevivalType.AtSavePoint },
+             Question = Game18NConstString.AmountOfReputationNeededToRevive,
+             ArgumentType = 4,
+-            Game18NArguments = { war.RaidRevivalCost },
++            Game18NArguments = { RevivalCost },
+         });
+ 
+         // Whoever does not pay for the revival is out of the raid.
+@@ -326,7 +328,7 @@ namespace NosCore.GameObject.Services.Act4RaidService
+             }
+ 
+             run.StoodUp(player.CharacterId);
+-            if (answer == RevivalType.InPlace && player.TrySpendContribution(war.RaidRevivalCost))
++            if (answer == RevivalType.InPlace && player.TrySpendContribution(RevivalCost))
+             {
+                 await player.ReviveAsync(fully: true);
+                 return;
+diff --git a/src/NosCore.GameObject/Services/Act4ShipService/Act4ShipService.cs b/src/NosCore.GameObject/Services/Act4ShipService/Act4ShipService.cs
+index 27c1f15..065a13b 100644
+--- a/src/NosCore.GameObject/Services/Act4ShipService/Act4ShipService.cs
++++ b/src/NosCore.GameObject/Services/Act4ShipService/Act4ShipService.cs
+@@ -53,10 +53,10 @@ namespace NosCore.GameObject.Services.Act4ShipService
+     {
+         public const string Script = "act4-ship";
+ 
+-        public static readonly TimeSpan BoardingOpenFor = TimeSpan.FromMinutes(20);
++        public static readonly TimeSpan BoardingOpenFor = TimeSpan.FromSeconds(90);
+ 
+         // From the moment boarding opens to the moment the ship sails.
+-        public static readonly TimeSpan CountdownLength = TimeSpan.FromMinutes(25);
++        public static readonly TimeSpan CountdownLength = TimeSpan.FromSeconds(110);
+ 
+         private Instant _openedAt;
+         private int _boarding;
+diff --git a/src/NosCore.GameObject/Services/BattleService/BattleStatsProvider.cs b/src/NosCore.GameObject/Services/BattleService/BattleStatsProvider.cs
+index 9e153d2..207b446 100644
+--- a/src/NosCore.GameObject/Services/BattleService/BattleStatsProvider.cs
++++ b/src/NosCore.GameObject/Services/BattleService/BattleStatsProvider.cs
+@@ -119,7 +119,9 @@ public sealed class BattleStatsProvider(
+             GuaranteedHitChance = monster.Summon() is { FightsForPlayers: true } ? 100 : 0,
+         },
+         INonPlayableEntity npc => FromMonster(npc.NpcMonster, entity.Level),
+-        PlayerComponentBundle character => FromCharacter(character),
++        PlayerComponentBundle character => GodModeRegistry.IsEnabled(character.CharacterId)
++            ? FromCharacter(character) with { KeepsHp = true, CannotDie = true }
++            : FromCharacter(character),
+         _ => default,
+     };
+ 
+diff --git a/src/NosCore.GameObject/Services/BattleService/BuffPulse.cs b/src/NosCore.GameObject/Services/BattleService/BuffPulse.cs
+index e5c31ea..faafcfd 100644
+--- a/src/NosCore.GameObject/Services/BattleService/BuffPulse.cs
++++ b/src/NosCore.GameObject/Services/BattleService/BuffPulse.cs
+@@ -65,6 +65,11 @@ public sealed class BuffPulse(IBuffService buffService, ICardCatalog cardCatalog
+                     var damage = BattleStatsProvider.ScaleSecondByLevel(bCard, bearer.Level);
+                     foreach (var target in targetResolver.ResolveAround(bearer, map, bCard.FirstData))
+                     {
++                        if (target is PlayerComponentBundle godPlayer && GodModeRegistry.IsEnabled(godPlayer.CharacterId))
++                        {
++                            continue;
++                        }
++
+                         var hp = Math.Max(Math.Min(1, target.Hp), target.Hp - damage);
+                         if (hp != target.Hp)
+                         {
+@@ -219,7 +224,7 @@ public sealed class BuffPulse(IBuffService buffService, ICardCatalog cardCatalog
+             BCardEffect.DebuffDamagePerStackReduced => -Math.Min((long)b.FirstData * debuffs, b.SecondData),
+             _ => 0,
+         });
+-        var hpLoss = noHpLoss ? 0 : tally.HpLoss(target, debuffDamagePercent);
++        var hpLoss = (noHpLoss || (target is PlayerComponentBundle godTarget && GodModeRegistry.IsEnabled(godTarget.CharacterId))) ? 0 : tally.HpLoss(target, debuffDamagePercent);
+         var mpGain = buffService.BlocksMpRecovery(target) ? 0 : tally.MpGain(target);
+         var mpLoss = noMpLoss ? 0 : tally.MpLoss(target);
+         var hp = (int)Math.Clamp(target.Hp + hpGain - hpLoss, Math.Min(1, target.Hp), target.MaxHp);
+diff --git a/src/NosCore.GameObject/Services/BattleService/KillRewards/GoldKillLoot.cs b/src/NosCore.GameObject/Services/BattleService/KillRewards/GoldKillLoot.cs
+index b5b5a69..c5c3afc 100644
+--- a/src/NosCore.GameObject/Services/BattleService/KillRewards/GoldKillLoot.cs
++++ b/src/NosCore.GameObject/Services/BattleService/KillRewards/GoldKillLoot.cs
+@@ -55,7 +55,7 @@ public sealed class GoldKillLoot(
+         }
+ 
+         var (minGold, maxGold) = monsterGoldService.GetGoldDrop(mob.Level);
+-        var goldAmount = random.Next(minGold, maxGold + 1) * catalog.GetGoldMultiplier(mapInstance.Map.MapId);
++        var goldAmount = random.Next(minGold, maxGold + 1) * catalog.GetGoldMultiplier(mapInstance.Map.MapId) * System.Math.Max(1, worldConfiguration.Value.GoldRate);
+         var chance = kill.SharesLoot() ? SharedChance : monsterGoldService.GetGoldDropChance(mob.Level, mob.IsHostile && mob.CanWalk);
+         var share = loot.Owner is { } owner ? levelPenaltyService.GetGoldPenalty(owner.Level, mob.Level) : 1;
+         if (random.Next(0, RollScale) >= chance * share * RollScale)
+diff --git a/src/NosCore.GameObject/Services/BattleService/KillRewards/ItemKillLoot.cs b/src/NosCore.GameObject/Services/BattleService/KillRewards/ItemKillLoot.cs
+index bd439a1..76a8510 100644
+--- a/src/NosCore.GameObject/Services/BattleService/KillRewards/ItemKillLoot.cs
++++ b/src/NosCore.GameObject/Services/BattleService/KillRewards/ItemKillLoot.cs
+@@ -8,6 +8,8 @@ using System.Collections.Generic;
+ using System.Linq;
+ using System.Threading.Tasks;
+ using Microsoft.Extensions.Logging;
++using Microsoft.Extensions.Options;
++using NosCore.Core.Configuration;
+ using NosCore.Algorithm.DropRarityService;
+ using NosCore.Data.Enumerations.I18N;
+ using NosCore.Data.Enumerations.Items;
+@@ -39,6 +41,7 @@ public sealed class ItemKillLoot(
+     IQuestDropService questDropService,
+     IRandomProvider random,
+     ILogger<ItemKillLoot> logger,
++    IOptions<WorldConfiguration> worldConfiguration,
+     ILogLanguageLocalizer<LogLanguageKey> logLanguage) : IKillLoot
+ {
+     // A drop's chance is in parts per DropChanceScale, scaled by the map's drop rate.
+@@ -59,7 +62,7 @@ public sealed class ItemKillLoot(
+     }
+ 
+     private bool DropRolls(DropDto drop, MapInstance mapInstance) =>
+-        random.Next(0, DropChanceScale) < drop.DropChance * mapInstance.DropRate;
++        random.Next(0, DropChanceScale) < (long)drop.DropChance * mapInstance.DropRate * System.Math.Max(1, worldConfiguration.Value.DropRate);
+ 
+     private List<DropDto> RolledDrops(MonsterKill kill)
+     {
+diff --git a/src/NosCore.GameObject/Services/BattleService/KillRewards/KillExperienceService.cs b/src/NosCore.GameObject/Services/BattleService/KillRewards/KillExperienceService.cs
+index 81802d5..d583cf3 100644
+--- a/src/NosCore.GameObject/Services/BattleService/KillRewards/KillExperienceService.cs
++++ b/src/NosCore.GameObject/Services/BattleService/KillRewards/KillExperienceService.cs
+@@ -9,6 +9,8 @@ using System;
+ using System.Collections.Generic;
+ using System.Linq;
+ using System.Threading.Tasks;
++using Microsoft.Extensions.Options;
++using NosCore.Core.Configuration;
+ using NosCore.Algorithm.ExperienceShareService;
+ using NosCore.Algorithm.LevelPenaltyService;
+ using NosCore.Algorithm.MateExperienceService;
+@@ -53,7 +55,8 @@ public sealed class KillExperienceService(
+     INpcCombatCatalog combatCatalog,
+     ISessionRegistry sessionRegistry,
+     IGameEventDispatcher gameEvents,
+-    IScriptedInstanceService scriptedInstances) : IKillExperienceService
++    IScriptedInstanceService scriptedInstances,
++    IOptions<WorldConfiguration> worldConfiguration) : IKillExperienceService
+ {
+     // Whoever lands the last blow earns the whole kill, however little of the damage was theirs, and
+     // shares it by level with their party. The members of a raid team each earn only their own kills.
+@@ -119,8 +122,12 @@ public sealed class KillExperienceService(
+     {
+         var bonus = experienceBonusService.GetBonus(player);
+         var rate = player.MapInstance?.XpRate ?? 1;
++        var xpRate = Math.Max(1, worldConfiguration.Value.XpRate);
++        var jobXpRate = Math.Max(1, worldConfiguration.Value.JobXpRate);
++        var heroXpRate = Math.Max(1, worldConfiguration.Value.HeroXpRate);
++        var fairyXpRate = Math.Max(1, worldConfiguration.Value.FairyXpRate);
+         var levelGapPenalty = levelPenaltyService.GetExperiencePenalty(player.Level, mob.Level);
+-        var killXp = mob.Xp * share * levelGapPenalty * rate;
++        var killXp = mob.Xp * share * levelGapPenalty * rate * xpRate;
+         if (!landedFirst)
+         {
+             killXp /= experienceShareService.LateBlowDivisor;
+@@ -129,12 +136,12 @@ public sealed class KillExperienceService(
+         var split = mateProgressionService.SplitKillExperience(player, killXp);
+         var levelXp = bonus.ApplyToExperience((long)(split.Owner * lowLevelBoostService.GetExperienceBoost(player.Level)));
+         var jobLevelGapPenalty = levelPenaltyService.GetJobExperiencePenalty(player.Level, mob.Level);
+-        var baseJobXp = mob.JobXp * share * jobLevelGapPenalty * rate;
++        var baseJobXp = mob.JobXp * share * jobLevelGapPenalty * rate * jobXpRate;
+         var jobXp = bonus.ApplyToJobExperience((long)baseJobXp * lowLevelBoostService.GetJobExperienceBoost(player.Level));
+         var heroLevelGapPenalty = levelPenaltyService.GetHeroLevelPenalty(player.HeroLevel, mob.HeroLevel);
+         var heroXp = combatCatalog.GivesChampionExperience(player.MapInstance?.Map.MapId ?? 0)
+             ? bonus.ApplyToHeroExperience(mateProgressionService.SplitKillExperience(player,
+-                mob.HeroXp * share * levelGapPenalty * heroLevelGapPenalty * rate).Owner)
++                mob.HeroXp * share * levelGapPenalty * heroLevelGapPenalty * rate * heroXpRate).Owner)
+             : 0;
+ 
+         var spXp = 0L;
+@@ -154,7 +161,7 @@ public sealed class KillExperienceService(
+         var fairyXp = 0;
+         if (levelPenaltyService.GivesFairyExperience(player.Level, mob.Level))
+         {
+-            fairyXp = bonus.ApplyToFairyExperience(fairyExperienceService.KillExperience);
++            fairyXp = bonus.ApplyToFairyExperience(fairyExperienceService.KillExperience * fairyXpRate);
+         }
+ 
+         var credited = default(KillExperienceSplit);
+diff --git a/src/NosCore.GameObject/Services/EntityInfoService/EntityInfoService.cs b/src/NosCore.GameObject/Services/EntityInfoService/EntityInfoService.cs
+index 4cc7c7e..7851e76 100644
+--- a/src/NosCore.GameObject/Services/EntityInfoService/EntityInfoService.cs
++++ b/src/NosCore.GameObject/Services/EntityInfoService/EntityInfoService.cs
+@@ -16,6 +16,7 @@ using NosCore.Core.I18N;
+ using NosCore.Data.Enumerations.I18N;
+ using NosCore.Data.StaticEntities;
+ using NosCore.GameObject.Services.BattleService;
++using NosCore.GameObject.Ecs;
+ using NosCore.GameObject.Ecs.Extensions;
+ using NosCore.GameObject.Networking.ClientSession;
+ using NosCore.GameObject.Services.BroadcastService;
+@@ -82,7 +83,7 @@ namespace NosCore.GameObject.Services.EntityInfoService
+                     }
+                     else
+                     {
+-                        await HandleMateInfoAsync(targetVNum);
++                        await HandleMateInfoAsync(session, targetVNum);
+                     }
+                     return;
+ 
+@@ -135,7 +136,8 @@ namespace NosCore.GameObject.Services.EntityInfoService
+             {
+                 case VisualType.Npc:
+                     var npcLookup = session.Character.MapInstance.FindNpc(n => n.VisualId == visualId);
+-                    template = npcLookup?.NpcMonster;
++                    template = npcLookup?.NpcMonster
++                        ?? FindMateTemplate(session, visualId);
+                     break;
+                 case VisualType.Monster:
+                     var monsterLookup = session.Character.MapInstance.FindMonster(m => m.VisualId == visualId);
+@@ -158,11 +160,29 @@ namespace NosCore.GameObject.Services.EntityInfoService
+         // There is no runtime Mates collection on the character yet (see
+         // Database/Entities/Mate.cs), so we log the miss and no-op, which is also what an
+         // unknown mate id gets.
+-        private Task HandleMateInfoAsync(long targetVNum)
++        private async Task HandleMateInfoAsync(ClientSession session, long targetVNum)
+         {
+-            logger.LogDebug(logLanguage[LogLanguageKey.REQINFO_MATE_NOT_WIRED],
+-                targetVNum);
+-            return Task.CompletedTask;
++            var template = FindMateTemplate(session, targetVNum);
++            if (template is null)
++            {
++                logger.LogDebug(logLanguage[LogLanguageKey.REQINFO_MATE_NOT_WIRED],
++                    targetVNum);
++                return;
++            }
++
++            await session.SendPacketAsync(template.GenerateNpcInfo(session.Character.AccountLanguage));
++        }
++
++        private NpcMonsterDto? FindMateTemplate(ClientSession session, long visualId)
++        {
++            if (session.Character.Mates.TryGetValue(visualId, out var ownMate))
++            {
++                return ownMate.NpcMonster;
++            }
++
++            return sessionRegistry.FindMate(session.Character.MapInstance, visualId) is MateComponentBundle mateEntity
++                ? mateEntity.NpcMonster
++                : null;
+         }
+     }
+ }
+diff --git a/src/NosCore.GameObject/Services/FactionWarService/FactionWarService.cs b/src/NosCore.GameObject/Services/FactionWarService/FactionWarService.cs
+index 87afa73..f67a9b1 100644
+--- a/src/NosCore.GameObject/Services/FactionWarService/FactionWarService.cs
++++ b/src/NosCore.GameObject/Services/FactionWarService/FactionWarService.cs
+@@ -51,6 +51,7 @@ public sealed class FactionWarService(IClock clock, ISessionRegistry sessionRegi
+ {
+     public static readonly Duration GuardianTime = Duration.FromMinutes(5);
+     public static readonly Duration RaidTime = Duration.FromHours(1);
++    private const int SoloMonsterKillProgress = 500;
+ 
+ 
+     private static readonly Act4RaidType[] Raids = Enum.GetValues<Act4RaidType>();
+@@ -199,7 +200,7 @@ public sealed class FactionWarService(IClock clock, ISessionRegistry sessionRegi
+         }
+ 
+         killer.EarnContribution(war.GetMonsterKillPoints(AreaOf(killer.MapInstance.Map.MapId)), clock.GetCurrentInstant());
+-        var guardianCalled = AddProgress(killer.Faction, war.MonsterKillProgress, out var percentageChanged);
++        var guardianCalled = AddProgress(killer.Faction, SoloMonsterKillProgress, out var percentageChanged);
+         if (guardianCalled != null)
+         {
+             await SummonGuardianAsync(guardianCalled);
+@@ -266,6 +267,39 @@ public sealed class FactionWarService(IClock clock, ISessionRegistry sessionRegi
+         return true;
+     }
+ 
++    public async Task<bool> ForceOpenRaidAsync(FactionType faction, Act4RaidType raid)
++    {
++        Side? side;
++        (Guid MapInstanceId, long MonsterId)? previousGuardian;
++        lock (_lock)
++        {
++            side = SideOf(faction);
++            if (side == null)
++            {
++                return false;
++            }
++
++            previousGuardian = side.Guardian;
++            side.Progress = 0;
++            side.Guardian = null;
++            side.Mode = Act4WarMode.RaidOpen;
++            side.Raid = raid;
++            side.RaidOpeningId = Guid.NewGuid();
++            side.EndsAt = clock.GetCurrentInstant() + RaidTime;
++            _unsaved = true;
++        }
++
++        if (previousGuardian is { } prev)
++        {
++            await DismissGuardianAsync(prev.MapInstanceId, prev.MonsterId);
++        }
++
++        await SendGateAsync(side, isDisabled: false);
++        await RefreshAsync();
++        await SaveAsync();
++        return true;
++    }
++
+     public async Task TickAsync()
+     {
+         var now = clock.GetCurrentInstant();
+diff --git a/src/NosCore.GameObject/Services/FactionWarService/IFactionWarService.cs b/src/NosCore.GameObject/Services/FactionWarService/IFactionWarService.cs
+index fbd8fdc..2abddd5 100644
+--- a/src/NosCore.GameObject/Services/FactionWarService/IFactionWarService.cs
++++ b/src/NosCore.GameObject/Services/FactionWarService/IFactionWarService.cs
+@@ -54,4 +54,7 @@ public interface IFactionWarService
+ 
+     // Stores the war if it has moved since it was last stored.
+     Task SaveAsync();
++
++    // Manually opens a specific Act 4 raid for the given side (GM helper).
++    Task<bool> ForceOpenRaidAsync(FactionType faction, Act4RaidType raid) => Task.FromResult(false);
+ }
+diff --git a/src/NosCore.GameObject/Services/FamilyService/FamilyManagementService.cs b/src/NosCore.GameObject/Services/FamilyService/FamilyManagementService.cs
+index 9052c78..c5462fd 100644
+--- a/src/NosCore.GameObject/Services/FamilyService/FamilyManagementService.cs
++++ b/src/NosCore.GameObject/Services/FamilyService/FamilyManagementService.cs
+@@ -40,7 +40,7 @@ namespace NosCore.GameObject.Services.FamilyService
+         IFamilyUpgradeService familyUpgradeService, IServicePriceCatalog prices, IBagTransferService bag) : IFamilyManagementService
+     {
+         private const int MessageMaxLength = 255;
+-        private const int FoundingMembers = 3;
++        private const int FoundingMembers = 1;
+         private const byte NameMinLength = 3;
+         private const byte NameMaxLength = 14;
+ 
+@@ -361,7 +361,12 @@ namespace NosCore.GameObject.Services.FamilyService
+                 }
+             }
+ 
+-            if (founders.Count != FoundingMembers)
++            if (founders.Count == 0)
++            {
++                founders.Add(session.Character);
++            }
++
++            if (founders.Count < FoundingMembers)
+             {
+                 await session.SendPacketAsync(I18NPackets.Infoi2(Game18NConstString.NeedThreeMember, 4, FoundingMembers));
+                 return null;
+diff --git a/src/NosCore.GameObject/Services/ItemGrantService/ItemGrantService.cs b/src/NosCore.GameObject/Services/ItemGrantService/ItemGrantService.cs
+index f73c52c..dda2545 100644
+--- a/src/NosCore.GameObject/Services/ItemGrantService/ItemGrantService.cs
++++ b/src/NosCore.GameObject/Services/ItemGrantService/ItemGrantService.cs
+@@ -126,6 +126,13 @@ public sealed class ItemGrantService(IInventoryService inventoryService, ILogger
+                     wearable.LightResistance = (short)(wearable.Item.LightResistance * upgrade);
+                     wearable.WaterResistance = (short)(wearable.Item.WaterResistance * upgrade);
+                     break;
++                case EquipmentType.Fairy:
++                    if (designOrAmount.HasValue)
++                    {
++                        var bonus = System.Math.Clamp(designOrAmount.Value - wearable.Item.ElementRate, 0, short.MaxValue - wearable.Item.ElementRate);
++                        wearable.ElementRate = (short)bonus;
++                    }
++                    break;
+                 default:
+                     logger.LogDebug(logLanguage[LogLanguageKey.NO_SPECIAL_PROPERTIES_WEARABLE]);
+                     break;
+diff --git a/src/NosCore.GameObject/Services/ItemInfoService/ItemInfoService.cs b/src/NosCore.GameObject/Services/ItemInfoService/ItemInfoService.cs
+index 2e75a3f..7a839b8 100644
+--- a/src/NosCore.GameObject/Services/ItemInfoService/ItemInfoService.cs
++++ b/src/NosCore.GameObject/Services/ItemInfoService/ItemInfoService.cs
+@@ -17,6 +17,7 @@ using NosCore.Data.Enumerations.Items;
+ using NosCore.Data.StaticEntities;
+ using NosCore.GameObject.Ecs.Extensions;
+ using NosCore.GameObject.Services.ItemGenerationService.Item;
++using NosCore.GameObject.Services.BattleService;
+ using NosCore.GameObject.Services.FairyBeadService;
+ using NosCore.GameObject.Services.MateService;
+ using NosCore.GameObject.Services.RuneService;
+@@ -43,6 +44,7 @@ public sealed class ItemInfoService(
+     IShellUpgradeOptionService shellUpgradeOptions,
+     IPartnerSkillCatalog partnerSkillCatalog,
+     IMateExperienceService mateExperienceService,
++    INpcMonsterCatalog npcMonsters,
+     IClock clock) : IItemInfoService
+ {
+     private const byte PetBeadSubType = 0;
+@@ -66,7 +68,8 @@ public sealed class ItemInfoService(
+             BoxInstance holder when specialistHolderService.IsPartnerSpecialistHolder(holder) => GeneratePartnerHolderInfo(holder),
+             BoxInstance bead when fairyBeadService.IsFairyBead(bead) => GenerateFairyBeadInfo(bead),
+             BoxInstance { Item: { ItemType: ItemType.Box, ItemSubType: PetBeadSubType or PartnerBeadSubType } } bead
+-                when (BoxItemEffectType)bead.Item.Effect == BoxItemEffectType.NosMateHolder => GenerateNosMateBeadInfo(bead),
++                when (BoxItemEffectType)bead.Item.Effect is BoxItemEffectType.NosMateHolder or BoxItemEffectType.NosMateBead
++                => GenerateNosMateBeadInfo(bead),
+             WearableInstance { Item.ItemType: ItemType.Shell } shell => GenerateShellInfo(shell),
+             WearableInstance wearable => wearable.Item.EquipmentSlot switch
+             {
+@@ -363,14 +366,38 @@ public sealed class ItemInfoService(
+     }
+ 
+     // A bead keeps its NosMate's level but not its experience, which starts again when the NosMate is released.
+-    private EInfoNosMateHolderPacket GenerateNosMateBeadInfo(BoxInstance bead)
++    private EInfoNosMateHolderPacket? GenerateNosMateBeadInfo(BoxInstance bead)
+     {
++        var isPet = bead.Item.ItemSubType == PetBeadSubType;
++        if ((BoxItemEffectType)bead.Item.Effect == BoxItemEffectType.NosMateBead)
++        {
++            var monsterVNum = (short)bead.Item.EffectValue;
++            if (monsterVNum <= 0 || npcMonsters.GetNpcMonster(monsterVNum) is null)
++            {
++                return null;
++            }
++
++            var level = (byte)Math.Max(1, (int)bead.Item.LevelMinimum);
++            return new EInfoNosMateHolderPacket
++            {
++                ItemVNum = bead.ItemVNum,
++                IsLimited = bead.IsLimited,
++                IsFull = true,
++                HoldingVNum = monsterVNum,
++                Level = level,
++                Xp = 0,
++                XpMaximum = isPet ? mateExperienceService.GetPetExperience(level) : mateExperienceService.GetPartnerExperience(level),
++                AttackLevel = 0,
++                DefenceLevel = 0,
++                StarRating = isPet ? (byte)0 : null,
++            };
++        }
++
+         if (bead.HoldingVNum is not > 0)
+         {
+             return new EInfoNosMateHolderPacket { ItemVNum = bead.ItemVNum, IsLimited = bead.IsLimited };
+         }
+ 
+-        var isPet = bead.Item.ItemSubType == PetBeadSubType;
+         return new EInfoNosMateHolderPacket
+         {
+             ItemVNum = bead.ItemVNum,
+diff --git a/src/NosCore.GameObject/Services/RaidService/RaidGateService.cs b/src/NosCore.GameObject/Services/RaidService/RaidGateService.cs
+index 066e8ec..a2388d7 100644
+--- a/src/NosCore.GameObject/Services/RaidService/RaidGateService.cs
++++ b/src/NosCore.GameObject/Services/RaidService/RaidGateService.cs
+@@ -185,7 +185,7 @@ namespace NosCore.GameObject.Services.RaidService
+             }
+ 
+             var members = teamBroadcast.Members(team).ToList();
+-            if (members.Count < definition.TeamSizeMinimum)
++            if (members.Count < 1)
+             {
+                 return Game18NConstString.TooFewRaidMember;
+             }
+diff --git a/src/NosCore.GameObject/Services/RaidService/RaidRules.cs b/src/NosCore.GameObject/Services/RaidService/RaidRules.cs
+index 0f6cc8d..346a9c2 100644
+--- a/src/NosCore.GameObject/Services/RaidService/RaidRules.cs
++++ b/src/NosCore.GameObject/Services/RaidService/RaidRules.cs
+@@ -18,7 +18,7 @@ namespace NosCore.GameObject.Services.RaidService
+     {
+         // Members above the level range may run the raid, but win no box and bring the team no life.
+         public static bool IsAboveLevel(PlayerComponentBundle member, ScriptedInstance raid) =>
+-            member.Level > raid.EffectiveLevelMaximum;
++            false;
+ 
+         public static Game18NConstString? WornRefusal(ScriptedInstance raid, PlayerComponentBundle character) =>
+             raid.Definition?.RequiredWorn is { } worn
+diff --git a/src/NosCore.GameObject/Services/RaidService/RaidWinService.cs b/src/NosCore.GameObject/Services/RaidService/RaidWinService.cs
+index 99abbbc..0324f17 100644
+--- a/src/NosCore.GameObject/Services/RaidService/RaidWinService.cs
++++ b/src/NosCore.GameObject/Services/RaidService/RaidWinService.cs
+@@ -23,7 +23,6 @@ namespace NosCore.GameObject.Services.RaidService
+     // The count starts again at midnight.
+     public class RaidWinService(IClock clock) : IRaidWinService
+     {
+-        private const byte ItemName = 2;
+         private const byte RaidByBoss = 8;
+         private const byte RaidByText = 16;
+ 
+@@ -38,38 +37,11 @@ namespace NosCore.GameObject.Services.RaidService
+             return WinsLeft(player, raidId, perDay);
+         }
+ 
+-        public async Task<bool> RefuseSpentMembersAsync(IReadOnlyCollection<ClientSession> members, ScriptedInstanceDefinition definition)
+-        {
+-            if (definition.WinsPerDay == 0)
+-            {
+-                return false;
+-            }
++        public Task<bool> RefuseSpentMembersAsync(IReadOnlyCollection<ClientSession> members, ScriptedInstanceDefinition definition) =>
++            Task.FromResult(false);
+ 
+-            var refused = false;
+-            foreach (var member in members)
+-            {
+-                if (WinsLeft(member.Character, definition.Id, definition.WinsPerDay) == 0)
+-                {
+-                    refused = true;
+-                    await SendLimitLineAsync(member.Character, Game18NConstString.RaidEntriesLimitReached, definition, 0);
+-                    if (definition.WinsResetItem is { } ticket)
+-                    {
+-                        await member.Character.SendPacketAsync(member.Character.GenerateSayi(SayColorType.Yellow,
+-                            Game18NConstString.UseItemToJoinRaid, ItemName, ticket));
+-                    }
+-                }
+-            }
+-
+-            return refused;
+-        }
+-
+-        public async Task TellWinsLeftAsync(PlayerComponentBundle member, ScriptedInstanceDefinition definition)
+-        {
+-            if (definition is { WinsPerDay: > 0 })
+-            {
+-                await SendWinsLeftAsync(member, definition, WinsLeft(member, definition.Id, definition.WinsPerDay));
+-            }
+-        }
++        public Task TellWinsLeftAsync(PlayerComponentBundle member, ScriptedInstanceDefinition definition) =>
++            Task.CompletedTask;
+ 
+         public async Task<bool> ResetWinsAsync(PlayerComponentBundle player, IEnumerable<ScriptedInstanceDefinition> raids)
+         {
+@@ -83,17 +55,8 @@ namespace NosCore.GameObject.Services.RaidService
+             return used.Count > 0;
+         }
+ 
+-        public async Task CountWinAsync(ClientSession winner, ScriptedInstanceDefinition definition)
+-        {
+-            if (definition is { WinsPerDay: > 0 })
+-            {
+-                await SendWinsLeftAsync(winner.Character, definition,
+-                    CountWin(winner.Character, definition.Id, definition.WinsPerDay));
+-            }
+-        }
+-
+-        private static Task SendWinsLeftAsync(PlayerComponentBundle member, ScriptedInstanceDefinition definition, byte left) =>
+-            SendLimitLineAsync(member, Game18NConstString.DailyEntriesLimitInfo, definition, left);
++        public Task CountWinAsync(ClientSession winner, ScriptedInstanceDefinition definition) =>
++            Task.CompletedTask;
+ 
+         private static Task SendLimitLineAsync(PlayerComponentBundle member, Game18NConstString line,
+             ScriptedInstanceDefinition definition, byte left) => definition switch
+diff --git a/src/NosCore.Instances.Abstractions/Act4BossRaidScript.cs b/src/NosCore.Instances.Abstractions/Act4BossRaidScript.cs
+index eab90e4..d116fbf 100644
+--- a/src/NosCore.Instances.Abstractions/Act4BossRaidScript.cs
++++ b/src/NosCore.Instances.Abstractions/Act4BossRaidScript.cs
+@@ -16,7 +16,7 @@ namespace NosCore.Instances.Abstractions
+         // No trace shows how far these raids throw their loot.
+         private const int LootSpread = 4;
+         private static readonly TimeSpan Length = TimeSpan.FromHours(1);
+-        private static readonly TimeSpan BossDoorOpens = TimeSpan.FromMinutes(30);
++        private static readonly TimeSpan BossDoorOpens = TimeSpan.FromSeconds(10);
+         private static readonly TimeSpan GuardsEvery = TimeSpan.FromSeconds(90);
+ 
+         private static readonly ItemPile[] Loot =
+diff --git a/src/NosCore.PacketHandlers/Command/TeleportPacketHandler.cs b/src/NosCore.PacketHandlers/Command/TeleportPacketHandler.cs
+index bad2704..589633a 100644
+--- a/src/NosCore.PacketHandlers/Command/TeleportPacketHandler.cs
++++ b/src/NosCore.PacketHandlers/Command/TeleportPacketHandler.cs
+@@ -31,7 +31,15 @@ namespace NosCore.PacketHandlers.Command
+                 return session.SendPacketAsync(I18NPackets.Infoi(Game18NConstString.PlayerIsNotLoggedIn));
+             }
+ 
+-            return mapChangeService.ChangeMapAsync(session, mapId, teleportPacket.MapX, teleportPacket.MapY);
++            var mapX = teleportPacket.MapX;
++            var mapY = teleportPacket.MapY;
++            if (mapX == null && mapY == null && mapId is 130 or 131)
++            {
++                mapX = 10;
++                mapY = 36;
++            }
++
++            return mapChangeService.ChangeMapAsync(session, mapId, mapX, mapY);
+         }
+     }
+ }
+diff --git a/src/NosCore.WorldServer/WorldServerBootstrap.cs b/src/NosCore.WorldServer/WorldServerBootstrap.cs
+index aeddead..98cb151 100644
+--- a/src/NosCore.WorldServer/WorldServerBootstrap.cs
++++ b/src/NosCore.WorldServer/WorldServerBootstrap.cs
+@@ -5,6 +5,7 @@
+ //
+ 
+ using Autofac;
++using System.Text;
+ using Autofac.Extensions.DependencyInjection;
+ using Microsoft.Extensions.Configuration;
+ using Microsoft.Extensions.DependencyInjection;
+@@ -156,7 +157,7 @@ namespace NosCore.WorldServer
+ 
+             //NosCore.Core
+             containerBuilder.RegisterModule<NetworkingModule>();
+-            containerBuilder.RegisterType<WorldDecoder>().AsImplementedInterfaces();
++            containerBuilder.RegisterType<Cp950WorldDecoder>().AsImplementedInterfaces();
+             containerBuilder.Register(x => new List<IRequestFilter>()).As<IEnumerable<IRequestFilter>>();
+             containerBuilder.RegisterType<WorldPacketHandlingStrategy>().As<IPacketHandlingStrategy>().SingleInstance();
+             containerBuilder.RegisterTypes(GeneratedTypeScans.SessionDisconnectHandlers).AsImplementedInterfaces();
+@@ -190,6 +191,7 @@ namespace NosCore.WorldServer
+ 
+         public static async Task Main(string[] args)
+         {
++            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+             await ProcessBoundary.RunAsync<DatabaseNotReadyException>(() => BuildHost(args).RunOrGenerateHandlersAsync(args), true);
+         }
+ 
+diff --git a/test/NosCore.GameObject.Tests/Services/ItemInfoService/ItemInfoServiceTests.cs b/test/NosCore.GameObject.Tests/Services/ItemInfoService/ItemInfoServiceTests.cs
+index 8fcfceb..8b0d967 100644
+--- a/test/NosCore.GameObject.Tests/Services/ItemInfoService/ItemInfoServiceTests.cs
++++ b/test/NosCore.GameObject.Tests/Services/ItemInfoService/ItemInfoServiceTests.cs
+@@ -18,6 +18,7 @@ using NosCore.Data.Enumerations;
+ using NosCore.Data.Enumerations.Items;
+ using NosCore.GameObject.Services.ItemGenerationService.Item;
+ using NosCore.GameObject.Services.ItemInfoService;
++using NosCore.GameObject.Services.BattleService;
+ using NosCore.GameObject.Services.FairyBeadService;
+ using NosCore.GameObject.Services.MateService;
+ using NosCore.GameObject.Services.SpecialistCardService;
+@@ -51,7 +52,7 @@ namespace NosCore.GameObject.Tests.Services.ItemInfoService
+             var pointService = new SpecialistPointService();
+             _service = new GameObject.Services.ItemInfoService.ItemInfoService(_skills,
+                 new SpExperienceService(), pointService, new SpecialistCardService(pointService),
+-                _holders.Object, _beads.Object, RuneMock.Effects(), ShellMock.Upgrades(), _partnerCards.Object, new MateExperienceService(), _clock);
++                _holders.Object, _beads.Object, RuneMock.Effects(), ShellMock.Upgrades(), _partnerCards.Object, new MateExperienceService(), new Mock<INpcMonsterCatalog>().Object, _clock);
+         }
+ 
+         private static WearableInstance Wearable(Item item) =>
+diff --git a/src/NosCore.Data/CommandPackets/Act4RaidCommandPacket.cs b/src/NosCore.Data/CommandPackets/Act4RaidCommandPacket.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.Data/CommandPackets/Act4RaidCommandPacket.cs
+@@ -0,0 +1,18 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Packets.Attributes;
++using NosCore.Shared.Enumerations;
++
++namespace NosCore.Data.CommandPackets
++{
++    [CommandPacketHeader("$Act4Raid", AuthorityType.GameMaster)]
++    public partial class Act4RaidCommandPacket : CommandPacket
++    {
++        [PacketIndex(0)]
++        public string? RaidName { get; set; }
++    }
++}
+diff --git a/src/NosCore.Data/CommandPackets/GodModeCommandPacket.cs b/src/NosCore.Data/CommandPackets/GodModeCommandPacket.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.Data/CommandPackets/GodModeCommandPacket.cs
+@@ -0,0 +1,15 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Shared.Enumerations;
++
++namespace NosCore.Data.CommandPackets
++{
++    [CommandPacketHeader("$GodMode", AuthorityType.GameMaster)]
++    public partial class GodModeCommandPacket : CommandPacket
++    {
++    }
++}
+diff --git a/src/NosCore.Data/CommandPackets/HealCommandPacket.cs b/src/NosCore.Data/CommandPackets/HealCommandPacket.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.Data/CommandPackets/HealCommandPacket.cs
+@@ -0,0 +1,15 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Shared.Enumerations;
++
++namespace NosCore.Data.CommandPackets
++{
++    [CommandPacketHeader("$Heal", AuthorityType.GameMaster)]
++    public partial class HealCommandPacket : CommandPacket
++    {
++    }
++}
+diff --git a/src/NosCore.Data/CommandPackets/HideCommandPacket.cs b/src/NosCore.Data/CommandPackets/HideCommandPacket.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.Data/CommandPackets/HideCommandPacket.cs
+@@ -0,0 +1,15 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Shared.Enumerations;
++
++namespace NosCore.Data.CommandPackets
++{
++    [CommandPacketHeader("$Hide", AuthorityType.GameMaster)]
++    public partial class HideCommandPacket : CommandPacket
++    {
++    }
++}
+diff --git a/src/NosCore.GameObject/Networking/Cp950WorldDecoder.cs b/src/NosCore.GameObject/Networking/Cp950WorldDecoder.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.GameObject/Networking/Cp950WorldDecoder.cs
+@@ -0,0 +1,252 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using System.Text;
++using Microsoft.Extensions.Logging;
++using NosCore.Networking.Encoding;
++using NosCore.Networking.Resource;
++using NosCore.Networking.SessionRef;
++using NosCore.Packets;
++using NosCore.Packets.Interfaces;
++using NosCore.Shared.I18N;
++
++namespace NosCore.GameObject.Networking
++{
++    public sealed class Cp950WorldDecoder : IDecoder
++    {
++        private static readonly Encoding Cp950;
++
++        private readonly IDeserializer _deserializer;
++        private readonly ILogger<Cp950WorldDecoder> _logger;
++        private readonly ISessionRefHolder _sessionRefHolder;
++        private readonly ILogLanguageLocalizer<LogLanguageKey> _logLanguage;
++
++        static Cp950WorldDecoder()
++        {
++            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
++            Cp950 = Encoding.GetEncoding(950);
++        }
++
++        public Cp950WorldDecoder(IDeserializer deserializer, ILogger<Cp950WorldDecoder> logger,
++            ISessionRefHolder sessionRefHolder, ILogLanguageLocalizer<LogLanguageKey> logLanguage)
++        {
++            _deserializer = deserializer;
++            _logger = logger;
++            _sessionRefHolder = sessionRefHolder;
++            _logLanguage = logLanguage;
++        }
++
++        private static string DecryptPrivate(string str)
++        {
++            var receiveData = new List<byte>();
++            byte[] table = { 0x20, 0x2D, 0x2E, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0xFF };
++            int count;
++            for (count = 0; count < str.Length; count++)
++            {
++                if (str[count] < 0x80)
++                {
++                    var len = Math.Min(str[count], str.Length - count - 1);
++
++                    for (var i = 0; i < len; i++)
++                    {
++                        count++;
++                        receiveData.Add(unchecked((byte)(str[count] ^ 0xFF)));
++                    }
++                }
++                else
++                {
++                    int len = str[count];
++                    len &= 0x7F;
++
++                    for (var i = 0; i < len; i++)
++                    {
++                        count++;
++                        var highbyte = str.Length > count ? str[count] : 0;
++
++                        highbyte &= 0xF0;
++                        highbyte >>= 0x4;
++
++                        var lowbyte = str.Length > count ? str[count] : 0;
++
++                        lowbyte &= 0x0F;
++
++                        if ((highbyte != 0x0) && (highbyte != 0xF))
++                        {
++                            receiveData.Add(table[highbyte - 1]);
++                            i++;
++                        }
++
++                        if ((lowbyte != 0x0) && (lowbyte != 0xF))
++                        {
++                            receiveData.Add(table[lowbyte - 1]);
++                        }
++                    }
++                }
++            }
++
++            return Cp950.GetString(receiveData.ToArray());
++        }
++
++        private static string DecryptCustomParameter(byte[] str, out byte[] endOfPacket)
++        {
++            endOfPacket = Array.Empty<byte>();
++            try
++            {
++                var encryptedStringBuilder = new StringBuilder();
++                for (var i = 1; i < str.Length; i++)
++                {
++                    if (Convert.ToChar(str[i]) == 0xE)
++                    {
++                        endOfPacket = str.Skip(i + 1).ToArray();
++                        return encryptedStringBuilder.ToString();
++                    }
++
++                    var firstbyte = Convert.ToInt32(str[i] - 0xF);
++                    var secondbyte = firstbyte;
++                    secondbyte &= 0xF0;
++                    firstbyte = Convert.ToInt32(firstbyte - secondbyte);
++                    secondbyte >>= 0x4;
++
++                    switch (secondbyte)
++                    {
++                        case 0:
++                        case 1:
++                            encryptedStringBuilder.Append(' ');
++                            break;
++
++                        case 2:
++                            encryptedStringBuilder.Append('-');
++                            break;
++
++                        case 3:
++                            encryptedStringBuilder.Append('.');
++                            break;
++
++                        default:
++                            secondbyte += 0x2C;
++                            encryptedStringBuilder.Append(Convert.ToChar(secondbyte));
++                            break;
++                    }
++
++                    switch (firstbyte)
++                    {
++                        case 0:
++                        case 1:
++                            encryptedStringBuilder.Append(' ');
++                            break;
++
++                        case 2:
++                            encryptedStringBuilder.Append('-');
++                            break;
++
++                        case 3:
++                            encryptedStringBuilder.Append('.');
++                            break;
++
++                        default:
++                            firstbyte += 0x2C;
++                            encryptedStringBuilder.Append(Convert.ToChar(firstbyte));
++                            break;
++                    }
++                }
++
++                return encryptedStringBuilder.ToString();
++            }
++            catch (OverflowException)
++            {
++                return string.Empty;
++            }
++        }
++
++        public IEnumerable<IPacket> Decode(string clientSessionId, Span<byte> message)
++        {
++            var continueToDecode = true;
++            var temp = new List<IPacket>();
++            var mapper = _sessionRefHolder[clientSessionId];
++            var sessionId = mapper.SessionId;
++            var str = message.ToArray();
++            if (sessionId == 0)
++            {
++                if (_deserializer.Deserialize(DecryptCustomParameter(str, out var endofPacket)) is not UnresolvedPacket pack)
++                {
++                    throw new ArgumentNullException(nameof(clientSessionId));
++                }
++
++                if (!int.TryParse(pack.Header, out sessionId))
++                {
++                    _logger.LogWarning(_logLanguage[LogLanguageKey.ERROR_SESSIONID], mapper.SessionId);
++                    return Enumerable.Empty<IPacket>();
++                }
++
++                _sessionRefHolder[clientSessionId].SessionId = sessionId;
++                _logger.LogInformation(_logLanguage[LogLanguageKey.CLIENT_CONNECTED], mapper.SessionId);
++                temp.Add(pack);
++                if (endofPacket.Length == 0)
++                {
++                    continueToDecode = false;
++                }
++
++                str = endofPacket;
++            }
++
++            if (continueToDecode)
++            {
++                var sessionKey = sessionId & 0xFF;
++                var sessionNumber = unchecked((byte)(sessionId >> 6));
++                sessionNumber &= 0xFF;
++                sessionNumber &= unchecked((byte)0x80000003);
++
++                var key = unchecked((byte)(sessionKey + 0x40));
++                var encryptedString = string.Create(str.Length, (str, key, sessionNumber), static (chars, state) =>
++                {
++                    for (var i = 0; i < chars.Length; i++)
++                    {
++                        var character = state.str[i];
++                        chars[i] = (char)(state.sessionNumber switch
++                        {
++                            0 => unchecked((byte)(character - state.key)),
++                            1 => unchecked((byte)(character + state.key)),
++                            2 => unchecked((byte)((character - state.key) ^ 0xC3)),
++                            _ => unchecked((byte)((character + state.key) ^ 0xC3)),
++                        });
++                    }
++                });
++
++                temp.AddRange(encryptedString.Split((char)0xFF, StringSplitOptions.RemoveEmptyEntries).Select(p =>
++                {
++                    try
++                    {
++                        var decrypt = DecryptPrivate(p);
++                        var packet = _deserializer.Deserialize(decrypt);
++                        if (!packet.IsValid)
++                        {
++                            _logger.LogWarning(_logLanguage[LogLanguageKey.CORRUPTED_PACKET],
++                                packet.Header, decrypt);
++                        }
++
++                        return packet;
++                    }
++#pragma warning disable CA1031 // Do not catch general exception types
++                    catch (Exception ex)
++#pragma warning restore CA1031 // Do not catch general exception types
++                    {
++                        _logger.LogWarning(_logLanguage[LogLanguageKey.ERROR_DECODING],
++                            ex.Data["Packet"]);
++                        var words = ex.Data["Packet"]?.ToString()?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
++                        ushort? keepalive = ushort.TryParse(words.FirstOrDefault(), out var kpalive) ? kpalive : null;
++                        return new UnresolvedPacket
++                        { KeepAliveId = keepalive, Header = words.ElementAtOrDefault(keepalive == null ? 0 : 1) ?? "0" };
++                    }
++                }));
++            }
++
++            return temp;
++        }
++    }
++}
+diff --git a/src/NosCore.GameObject/Networking/Cp950WorldEncoder.cs b/src/NosCore.GameObject/Networking/Cp950WorldEncoder.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.GameObject/Networking/Cp950WorldEncoder.cs
+@@ -0,0 +1,62 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using System.Text;
++using NosCore.Networking.Encoding;
++using NosCore.Packets.Interfaces;
++
++namespace NosCore.GameObject.Networking
++{
++    public sealed class Cp950WorldEncoder : ISharedEncoder
++    {
++        private static readonly object SharedEncodingKey = new();
++        private static readonly Encoding Cp950;
++
++        private readonly ISerializer _serializer;
++
++        static Cp950WorldEncoder()
++        {
++            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
++            Cp950 = Encoding.GetEncoding(950);
++        }
++
++        public Cp950WorldEncoder(ISerializer serializer)
++        {
++            _serializer = serializer;
++        }
++
++        public object EncodingOf(string clientSessionId) => SharedEncodingKey;
++
++        public byte[] Encode(string clientSessionId, IEnumerable<IPacket> packets)
++        {
++            return packets.SelectMany(packet =>
++            {
++                var strBytes = Cp950.GetBytes(_serializer.Serialize(packet)).AsSpan();
++                var bytesLength = strBytes.Length;
++
++                var encryptedData = new byte[bytesLength + (int)Math.Ceiling((decimal)bytesLength / 0x7E) + 1];
++
++                var j = 0;
++                for (var i = 0; i < bytesLength; i++)
++                {
++                    if (i % 0x7E == 0)
++                    {
++                        encryptedData[i + j] = (byte)(bytesLength - i > 0x7E ? 0x7E : bytesLength - i);
++                        j++;
++                    }
++
++                    encryptedData[i + j] = (byte)~strBytes[i];
++                }
++
++                encryptedData[^1] = 0xFF;
++                return encryptedData;
++            }).ToArray();
++        }
++    }
++}
+diff --git a/src/NosCore.GameObject/Services/BattleService/GodModeRegistry.cs b/src/NosCore.GameObject/Services/BattleService/GodModeRegistry.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.GameObject/Services/BattleService/GodModeRegistry.cs
+@@ -0,0 +1,27 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using System.Collections.Concurrent;
++
++namespace NosCore.GameObject.Services.BattleService;
++
++public static class GodModeRegistry
++{
++    private static readonly ConcurrentDictionary<long, byte> Enabled = new();
++
++    public static bool IsEnabled(long characterId) => Enabled.ContainsKey(characterId);
++
++    public static bool Toggle(long characterId)
++    {
++        if (Enabled.TryRemove(characterId, out _))
++        {
++            return false;
++        }
++
++        Enabled[characterId] = 1;
++        return true;
++    }
++}
+diff --git a/src/NosCore.PacketHandlers/Command/Act4RaidCommandPacketHandler.cs b/src/NosCore.PacketHandlers/Command/Act4RaidCommandPacketHandler.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.PacketHandlers/Command/Act4RaidCommandPacketHandler.cs
+@@ -0,0 +1,51 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Data.CommandPackets;
++using NosCore.GameObject.Ecs.Extensions;
++using NosCore.GameObject.Infrastructure;
++using NosCore.GameObject.Networking.ClientSession;
++using NosCore.GameObject.Services.FactionWarService;
++using NosCore.Packets.Enumerations;
++using System.Threading.Tasks;
++
++namespace NosCore.PacketHandlers.Command
++{
++    public class Act4RaidCommandPacketHandler(IFactionWarService factionWarService)
++        : PacketHandler<Act4RaidCommandPacket>, IWorldPacketHandler
++    {
++        public override async Task ExecuteAsync(Act4RaidCommandPacket packet, ClientSession session)
++        {
++            var raid = packet.RaidName?.Trim().ToLowerInvariant() switch
++            {
++                "morcos" => (Act4RaidType?)Act4RaidType.Morcos,
++                "hatus" => Act4RaidType.Hatus,
++                "calvina" or "calvinas" => Act4RaidType.Calvina,
++                "berios" => Act4RaidType.Berios,
++                _ => null,
++            };
++
++            if (raid == null)
++            {
++                await session.SendPacketAsync(session.Character.GenerateSay(
++                    "Usage: $Act4Raid <morcos|hatus|calvina|berios>", SayColorType.Yellow));
++                return;
++            }
++
++            var faction = session.Character.Faction;
++            if (faction is not (FactionType.Angel or FactionType.Demon))
++            {
++                await session.SendPacketAsync(session.Character.GenerateSay(
++                    "Choose Angel/Demon faction first (solo egg: 1624/1625, family egg: 1626/1627).", SayColorType.Yellow));
++                return;
++            }
++
++            await factionWarService.ForceOpenRaidAsync(faction, raid.Value);
++            await session.SendPacketAsync(session.Character.GenerateSay(
++                $"Act 4 Raid opened: {raid.Value} ({faction}) - Gate at Map 134 (139, 99)", SayColorType.Green));
++        }
++    }
++}
+diff --git a/src/NosCore.PacketHandlers/Command/GodModeCommandPacketHandler.cs b/src/NosCore.PacketHandlers/Command/GodModeCommandPacketHandler.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.PacketHandlers/Command/GodModeCommandPacketHandler.cs
+@@ -0,0 +1,44 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Data.CommandPackets;
++using NosCore.GameObject.Ecs.Extensions;
++using NosCore.GameObject.Infrastructure;
++using NosCore.GameObject.Networking.ClientSession;
++using NosCore.GameObject.Services.BattleService;
++using NosCore.Packets.Enumerations;
++using System.Threading.Tasks;
++
++namespace NosCore.PacketHandlers.Command
++{
++    public class GodModeCommandPacketHandler : PacketHandler<GodModeCommandPacket>, IWorldPacketHandler
++    {
++        public override async Task ExecuteAsync(GodModeCommandPacket packet, ClientSession session)
++        {
++            var character = session.Character;
++            var enabled = GodModeRegistry.Toggle(character.CharacterId);
++            if (enabled)
++            {
++                if (!character.IsAlive || character.Hp <= 0)
++                {
++                    await character.ReviveAsync(fully: true);
++                }
++                else
++                {
++                    character.Hp = character.MaxHp;
++                    character.Mp = character.MaxMp;
++                    await character.SendPacketAsync(character.GenerateStat());
++                }
++
++                await session.SendPacketAsync(character.GenerateSay("GodMode: ON", SayColorType.Green));
++            }
++            else
++            {
++                await session.SendPacketAsync(character.GenerateSay("GodMode: OFF", SayColorType.Yellow));
++            }
++        }
++    }
++}
+diff --git a/src/NosCore.PacketHandlers/Command/HealCommandPacketHandler.cs b/src/NosCore.PacketHandlers/Command/HealCommandPacketHandler.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.PacketHandlers/Command/HealCommandPacketHandler.cs
+@@ -0,0 +1,64 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Data.CommandPackets;
++using NosCore.GameObject.Ecs.Extensions;
++using NosCore.GameObject.Infrastructure;
++using NosCore.GameObject.Networking.ClientSession;
++using NosCore.GameObject.Services.BattleService;
++using NosCore.Networking;
++using NosCore.Packets.Enumerations;
++using System;
++using System.Threading.Tasks;
++
++namespace NosCore.PacketHandlers.Command
++{
++    public class HealCommandPacketHandler(IBuffService buffService)
++        : PacketHandler<HealCommandPacket>, IWorldPacketHandler
++    {
++        public override async Task ExecuteAsync(HealCommandPacket packet, ClientSession session)
++        {
++            var character = session.Character;
++            await buffService.RemoveBadAsync(character, byte.MaxValue);
++
++            if (!character.IsAlive || character.Hp <= 0)
++            {
++                await character.ReviveAsync(fully: true);
++            }
++            else
++            {
++                var healed = Math.Max(0, character.MaxHp - character.Hp);
++                character.Hp = character.MaxHp;
++                character.Mp = character.MaxMp;
++                if (healed > 0 && character.MapInstance is { } map)
++                {
++                    await map.SendPacketAsync(character.GenerateRc(healed));
++                }
++
++                await character.SendPacketAsync(character.GenerateStat());
++            }
++
++            foreach (var mate in character.Mates.Values)
++            {
++                if (!mate.IsTeamMember || mate.Entity is not { IsAlive: true } entity)
++                {
++                    continue;
++                }
++
++                var mateHealed = Math.Max(0, entity.MaxHp - entity.Hp);
++                entity.Hp = entity.MaxHp;
++                entity.Mp = entity.MaxMp;
++                if (mateHealed > 0 && character.MapInstance is { } mateMap)
++                {
++                    await mateMap.SendPacketAsync(entity.GenerateRc(mateHealed));
++                }
++            }
++
++            await session.SendPacketAsync(character.GenerateSay(
++                "Healed to full HP/MP and cleared debuffs.", SayColorType.Green));
++        }
++    }
++}
+diff --git a/src/NosCore.PacketHandlers/Command/HideCommandPacketHandler.cs b/src/NosCore.PacketHandlers/Command/HideCommandPacketHandler.cs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/src/NosCore.PacketHandlers/Command/HideCommandPacketHandler.cs
+@@ -0,0 +1,30 @@
++//  __  _  __    __   ___ __  ___ ___
++// |  \| |/__\ /' _/ / _//__\| _ \ __|
++// | | ' | \/ |`._`.| \_| \/ | v / _|
++// |_|\__|\__/ |___/ \__/\__/|_|_\___|
++//
++
++using NosCore.Data.CommandPackets;
++using NosCore.GameObject.Ecs.Extensions;
++using NosCore.GameObject.Infrastructure;
++using NosCore.GameObject.Networking.ClientSession;
++using NosCore.GameObject.Services.MateService;
++using NosCore.Packets.Enumerations;
++using System.Threading.Tasks;
++
++namespace NosCore.PacketHandlers.Command
++{
++    public class HideCommandPacketHandler(ITeamPresenceService teamPresence)
++        : PacketHandler<HideCommandPacket>, IWorldPacketHandler
++    {
++        public override async Task ExecuteAsync(HideCommandPacket packet, ClientSession session)
++        {
++            var character = session.Character;
++            var hide = !character.Invisible;
++            await teamPresence.SetHidingAsync(character, hide ? CamouflageType.Hidden : CamouflageType.Shown);
++            await session.SendPacketAsync(character.GenerateSay(
++                hide ? "Hide: ON" : "Hide: OFF",
++                hide ? SayColorType.Green : SayColorType.Yellow));
++        }
++    }
++}
